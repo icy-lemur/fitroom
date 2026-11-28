@@ -15,6 +15,14 @@
     ['plan', 'meetings', 'log'].forEach((k) => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
     if (!Array.isArray(out.items) || !out.items.length) out.items = def.items;
     out.items.forEach((it) => { if (!it.qty) it.qty = 1; if (!it.wears) it.wears = 1; if (it.owned === undefined) it.owned = true; });
+    /* v2: the recommended pieces are bought, and scores moved to the stricter scale,
+       so open plans are cleared for the planner to redo and logged scores are rescored. */
+    if (d && (d.version || 1) < 2) {
+      ['pants-navy', 'qz-navy', 'qz-grey'].forEach((id) => { const it = out.items.find((i) => i.id === id); if (it) it.owned = true; });
+      Object.keys(out.plan).forEach((d) => { if (!out.log[d]) delete out.plan[d]; });
+      out.rescore = true;
+      out.version = 2;
+    }
     return out;
   };
 
@@ -22,6 +30,13 @@
     let d = null;
     try { d = JSON.parse(safeGet(KEY) || 'null'); } catch (e) { d = null; }
     FR.state = FR.migrate(d);
+    FR.rescoreLog();
+  };
+  /* Needs the item lookups below, so it runs after migrate. */
+  FR.rescoreLog = function () {
+    if (!FR.state.rescore) return;
+    delete FR.state.rescore;
+    Object.keys(FR.state.log).forEach((s) => { const sc = FR.scoreOf(s, FR.state.log[s]); if (sc) FR.state.log[s].score = sc.score; });
   };
 
   const listeners = [];
@@ -80,9 +95,20 @@
   };
 
   /* ---------- logging and laundry ---------- */
-  FR.logDay = function (s) {
-    const ids = FR.state.plan[s];
-    if (!ids || FR.state.log[s]) return;
+  /* Log the plan, or pass what you actually wore (polo, pants, qz). */
+  FR.logDay = function (s, worn) {
+    if (FR.state.log[s]) { if (!worn) return; FR.unlogDay(s, true); }
+    let ids = FR.state.plan[s];
+    if (worn) {
+      const wfh = FR.isWfh(s);
+      const pants = wfh ? null : FR.item(worn.pants);
+      const belt = pants ? FR.bestBeltFor(pants, FR.owned('belt')) : null;
+      const shoes = wfh ? null : FR.owned('shoes')[0];
+      ids = { polo: worn.polo, pants: pants ? pants.id : null, qz: worn.qz || null, belt: belt ? belt.id : null, shoes: shoes ? shoes.id : null };
+      const p = FR.state.plan[s];
+      ids.changed = !p || ['polo', 'pants', 'qz'].some((k) => (p[k] || null) !== (ids[k] || null));
+    }
+    if (!ids || !ids.polo) return;
     const entry = Object.assign({}, ids);
     delete entry.locked;
     entry.score = (FR.scoreOf(s, ids) || {}).score || null;
@@ -91,12 +117,12 @@
     ['polo', 'pants', 'qz'].forEach((k) => { if (entry[k]) FR.state.laundry.used[entry[k]] = (FR.state.laundry.used[entry[k]] || 0) + 1; });
     FR.save();
   };
-  FR.unlogDay = function (s) {
+  FR.unlogDay = function (s, noSave) {
     const e = FR.state.log[s];
     if (!e) return;
     ['polo', 'pants', 'qz'].forEach((k) => { if (e[k] && FR.state.laundry.used[e[k]]) FR.state.laundry.used[e[k]] -= 1; });
     delete FR.state.log[s];
-    FR.save();
+    if (!noSave) FR.save();
   };
   FR.adjustUsed = function (id, delta) {
     const it = FR.item(id); if (!it) return;
@@ -195,6 +221,7 @@
         const remote = await this.pull();
         if (remote && remote.data && (remote.data.updatedAt || 0) > (FR.state.updatedAt || 0)) {
           FR.state = FR.migrate(remote.data);
+          FR.rescoreLog();
           safeSet(KEY, JSON.stringify(FR.state));
           listeners.forEach((fn) => fn());
         } else if (!remote || !remote.data || (remote.data.updatedAt || 0) < (FR.state.updatedAt || 0)) {

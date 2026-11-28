@@ -5,18 +5,19 @@
   const view = document.getElementById('view');
   const sheet = document.getElementById('sheet');
   const toastEl = document.getElementById('toast');
-  const ui = { planWeek: null, reportTab: 'Overview', reportCat: 'polo', reportSel: null, wardSel: 'polo-white', setTab: 'Week', swap: null, confirmReset: false };
+  const ui = { planWeek: null, reportTab: 'Overview', reportCat: 'polo', reportSel: null, wardSel: 'polo-white', setTab: 'Week', swap: null, wore: null, confirmReset: false };
 
-  const ROUTES = ['today', 'plan', 'laundry', 'report', 'wardrobe', 'settings'];
+  const ROUTES = ['today', 'day', 'plan', 'laundry', 'report', 'wardrobe', 'settings'];
   const route = () => { const r = (location.hash || '#today').slice(1).split('-')[0]; return ROUTES.includes(r) ? r : 'today'; };
+  /* #day-2027-06-01 opens that day in the Today layout. */
+  const dayArg = () => { const m = /^#day-(\d{4}-\d{2}-\d{2})$/.exec(location.hash); return m ? m[1] : null; };
 
   function nav() {
-    const r = route();
+    const r = route() === 'day' ? 'today' : route();
     const links = (cls) => FR.NAV.map(([k, n]) => `<a href="#${k}" ${r === k ? 'aria-current="page"' : ''}>${FR.ICONS[k]}<span>${n}</span></a>`).join('');
     document.getElementById('tabNav').innerHTML = links();
     document.getElementById('sideNav').innerHTML = links() + `<a href="#settings" ${r === 'settings' ? 'aria-current="page"' : ''}>${FR.ICONS.settings}<span>Settings</span></a>`;
-    const t = FR.today();
-    const w = Math.max(0, Math.min(FR.state.settings.weeks - 1, FR.weekIndex(t < FR.startMonday() ? FR.startMonday() : t)));
+    const w = FR.firstWeek();
     const weeks = Array.from({ length: FR.state.settings.weeks }, (_, i) => `<span style="height:6px;border-radius:2px;background:${i < w ? '#1c2230' : i === w ? '#6b727d' : '#e3e5e8'}"></span>`).join('');
     const sync = FR.sync.cfg() ? (FR.sync.status.state === 'saved' ? 'Saved to your repo' : FR.sync.status.state === 'error' ? 'Sync needs attention' : 'Syncing with your repo') : 'Saved on this device';
     document.getElementById('sideFoot').innerHTML = `Internship<b>Week ${w + 1} of ${FR.state.settings.weeks}</b><span style="display:grid;grid-template-columns:repeat(${FR.state.settings.weeks},minmax(0,1fr));gap:2px;margin-bottom:10px">${weeks}</span>${sync}`;
@@ -24,20 +25,22 @@
 
   function render(opts) {
     const r = route();
-    if (r === 'plan' && ui.planWeek === null) {
-      const t = FR.today();
-      ui.planWeek = Math.max(0, Math.min(FR.state.settings.weeks - 1, FR.weekIndex(t < FR.startMonday() ? FR.startMonday() : t)));
-    }
-    if (r === 'plan') {
-      const before = JSON.stringify(FR.weekDays(ui.planWeek).map((d) => FR.state.plan[d] || null));
-      FR.planWeek(ui.planWeek);
-      if (before !== JSON.stringify(FR.weekDays(ui.planWeek).map((d) => FR.state.plan[d] || null))) FR.save({ quiet: true, derived: true });
-    }
-    const html = r === 'plan' ? FR.V.plan(ui.planWeek) : FR.V[r](ui);
+    if (r === 'plan' && ui.planWeek === null) ui.planWeek = Math.max(0, Math.min(FR.state.settings.weeks - 2, FR.firstWeek()));
+    /* Fill any unplanned week the screen is about to show. */
+    const need = r === 'plan' ? [ui.planWeek, ui.planWeek + 1] : r === 'day' && dayArg() && FR.inRange(dayArg()) ? [FR.weekIndex(dayArg())] : [];
+    let filled = false;
+    need.filter((w) => w >= 0 && w < FR.state.settings.weeks).forEach((w) => {
+      const before = JSON.stringify(FR.weekDays(w).map((d) => FR.state.plan[d] || null));
+      FR.planWeek(w);
+      if (before !== JSON.stringify(FR.weekDays(w).map((d) => FR.state.plan[d] || null))) filled = true;
+    });
+    if (filled) FR.save({ quiet: true, derived: true });
+    const html = r === 'plan' ? FR.V.plan(ui.planWeek) : r === 'day' ? FR.V.today(ui, dayArg()) : FR.V[r](ui);
     const y = window.scrollY;
     view.innerHTML = html;
     nav();
-    document.title = (r === 'today' ? 'Today' : r.charAt(0).toUpperCase() + r.slice(1)) + ' · Fit Room';
+    const dname = r === 'day' && dayArg() ? FR.DOW_LONG[FR.dow(dayArg())] + ' ' + FR.short(dayArg()) : '';
+    document.title = (dname || (r === 'today' ? 'Today' : r.charAt(0).toUpperCase() + r.slice(1))) + ', Fit Room';
     if (opts && opts.keepScroll) window.scrollTo(0, y); else if (!(opts && opts.noScroll)) window.scrollTo(0, 0);
   }
 
@@ -45,9 +48,9 @@
     sheet.innerHTML = html;
     if (!sheet.open) { try { sheet.showModal(); } catch (e) { sheet.setAttribute('open', ''); } }
   }
-  function closeSheet() { if (sheet.open) sheet.close(); ui.swap = null; }
+  function closeSheet() { if (sheet.open) sheet.close(); ui.swap = null; ui.wore = null; }
   sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
-  sheet.addEventListener('close', () => { ui.swap = null; });
+  sheet.addEventListener('close', () => { ui.swap = null; ui.wore = null; });
 
   let toastTimer = null;
   function toast(msg, undo) {
@@ -58,7 +61,8 @@
     if (undo) document.getElementById('toastUndo').onclick = () => { undo(); toastEl.classList.remove('on'); };
   }
 
-  const swapHtml = () => FR.V.swapSheet(ui.swap.day, ui.swap.keep, ui.swap.pick);
+  const swapHtml = () => FR.V.swapSheet(ui.swap.day, ui.swap.keep, ui.swap.pick, ui.swap.more);
+  const woreHtml = () => FR.V.woreSheet(ui.wore.day, ui.wore);
   const changed = () => { FR.save(); };
 
   /* ---------- clicks ---------- */
@@ -81,8 +85,24 @@
         break;
       }
       case 'unlog': FR.unlogDay(day); closeSheet(); render({ keepScroll: true }); toast('Log removed'); break;
-      case 'swap': ui.swap = { day, keep: {}, pick: 0 }; openSheet(swapHtml()); break;
+      case 'swap': ui.swap = { day, keep: {}, pick: 0, more: false }; openSheet(swapHtml()); break;
       case 'keep': ui.swap.keep[el.dataset.k] = !ui.swap.keep[el.dataset.k]; ui.swap.pick = 0; sheet.innerHTML = swapHtml(); break;
+      case 'swapMore': ui.swap.more = !ui.swap.more; sheet.innerHTML = swapHtml(); break;
+      case 'wore': {
+        const cur = FR.outfitIds(day) || {};
+        ui.wore = { day, polo: cur.polo || null, pants: cur.pants || null, qz: cur.qz || null };
+        openSheet(woreHtml()); break;
+      }
+      case 'wpick': ui.wore[el.dataset.k] = id || null; sheet.innerHTML = woreHtml(); { const b = sheet.querySelector(`[data-act="wpick"][data-k="${el.dataset.k}"][data-id="${id || ''}"]`); if (b) b.focus(); } break;
+      case 'woreLog': {
+        const snap = JSON.stringify({ log: FR.state.log, laundry: FR.state.laundry, plan: FR.state.plan });
+        FR.logDay(day, ui.wore);
+        FR.planWeek(FR.weekIndex(day), { force: true });
+        FR.save();
+        closeSheet(); render({ keepScroll: true });
+        toast('Logged what you wore ' + FR.DOW_LONG[FR.dow(day)], () => { Object.assign(FR.state, JSON.parse(snap)); FR.save(); render({ keepScroll: true }); });
+        break;
+      }
       case 'cand': ui.swap.pick = +el.dataset.i; sheet.innerHTML = swapHtml(); sheet.querySelector(`[data-i="${el.dataset.i}"].cand`).focus(); break;
       case 'useCand': {
         const c = FR.candidates(ui.swap.day, ui.swap.keep)[+el.dataset.i];
@@ -102,9 +122,9 @@
         FR.planWeek(FR.weekIndex(day), { force: true });
         changed(); closeSheet(); render({ keepScroll: true }); break;
       }
-      case 'week': ui.planWeek = Math.max(0, Math.min(st.weeks - 1, ui.planWeek + Number(el.dataset.dir))); render(); break;
+      case 'week': ui.planWeek = Math.max(0, Math.min(st.weeks - 2, ui.planWeek + Number(el.dataset.dir))); render(); break;
       case 'replan': FR.planWeek(+el.dataset.week, { force: true }); changed(); render({ keepScroll: true }); toast('Week re-planned'); break;
-      case 'replanAll': for (let w = 0; w < st.weeks; w++) { if (w <= FR.weekIndex(FR.today()) + 1) FR.planWeek(w, { force: true }); } changed(); toast('Open days re-planned'); break;
+      case 'replanAll': replanOpen(); changed(); toast('Open days re-planned'); break;
       case 'ics': FR.download('fit-room-week-' + (+el.dataset.week + 1) + '.ics', FR.weekIcs(+el.dataset.week), 'text/calendar'); break;
       case 'used': FR.adjustUsed(id, Number(el.dataset.d)); render({ keepScroll: true }); break;
       case 'washDay': st.laundryDay = Number(el.dataset.d); changed(); render({ keepScroll: true }); break;
@@ -146,9 +166,8 @@
 
   /* Re-plan unlocked future days after the wardrobe or rules change. */
   function replanOpen() {
-    const t = FR.today();
-    const w = Math.max(0, FR.weekIndex(t < FR.startMonday() ? FR.startMonday() : t));
-    [w, w + 1].forEach((i) => { if (i < FR.state.settings.weeks) FR.planWeek(i, { force: true }); });
+    const w = FR.firstWeek();
+    for (let i = w; i < w + FR.AHEAD && i < FR.state.settings.weeks; i++) FR.planWeek(i, { force: true });
   }
 
   /* ---------- inputs ---------- */
@@ -173,7 +192,7 @@
     } else if (el.dataset.act === 'import' && el.files && el.files[0]) {
       const r = new FileReader();
       r.onload = () => {
-        try { FR.state = FR.migrate(JSON.parse(r.result)); changed(); render(); toast('Backup imported'); }
+        try { FR.state = FR.migrate(JSON.parse(r.result)); FR.rescoreLog(); FR.ensurePlanned(); changed(); render(); toast('Backup imported'); }
         catch (err) { toast('That file isn’t a Fit Room backup'); }
       };
       r.readAsText(el.files[0]);

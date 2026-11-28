@@ -41,17 +41,58 @@
   const cap1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const shortName = (i) => cap1(i.name.replace(/ (polo|chinos|pants|quarter-zip|belt)$/i, '').replace(/^Light (tan)/i, '$1'));
 
-  /* ---------- Today ---------- */
+  /* ---------- Today and any single day ---------- */
   FR.V = {};
-  FR.V.today = function () {
+
+  /* Workdays either side of a date, inside the internship. */
+  FR.stepDay = function (s, dir) {
+    let d = s;
+    for (let i = 0; i < 7; i++) {
+      d = FR.addDays(d, dir);
+      if (!FR.inRange(d)) return null;
+      if (FR.isWorkday(d)) return d;
+    }
+    return null;
+  };
+
+  /* Phone: a strip of the week's days with arrows. Laptop shows the week list beside the card instead. */
+  function dayStrip(s) {
+    const w = FR.weekIndex(s);
+    const prev = FR.stepDay(s, -1), next = FR.stepDay(s, 1);
+    const t = FR.today();
+    const arrow = (d, dir) => d
+      ? `<a class="step" href="#day-${d}" aria-label="${dir < 0 ? 'Previous' : 'Next'} day, ${FR.DOW_LONG[FR.dow(d)]}">${dir < 0 ? '‹' : '›'}</a>`
+      : `<span class="step" aria-hidden="true"></span>`;
+    const cells = FR.weekDays(w).map((d) => {
+      const off = FR.isOff(d);
+      const sc = off ? null : FR.scoreOf(d);
+      const lbl = FR.DOW_LONG[FR.dow(d)] + ', ' + FR.long(d) + (off ? ', ' + FR.holidayName(d) : sc ? ', score ' + sc.score : '');
+      return `<a class="ds ${d === t ? 'is-today' : ''}" href="#day-${d}" ${d === s ? 'aria-current="page"' : ''} aria-label="${esc(lbl)}">${FR.mini(d, null, 'xs')}<b>${FR.DOW[FR.dow(d)]}</b><span>${off ? 'Off' : sc ? sc.score : ''}</span></a>`;
+    }).join('');
+    return `<nav class="daystrip" aria-label="Week ${w + 1}">${arrow(prev, -1)}<div class="ds-days">${cells}</div>${arrow(next, 1)}</nav>`;
+  }
+
+  function heroNav(s) {
+    const prev = FR.stepDay(s, -1), next = FR.stepDay(s, 1);
+    const b = (d, dir) => d ? `<a class="icon-btn" href="#day-${d}" aria-label="${dir < 0 ? 'Previous' : 'Next'} day">${dir < 0 ? '‹' : '›'}</a>` : `<span class="icon-btn" aria-hidden="true" style="opacity:.35">${dir < 0 ? '‹' : '›'}</span>`;
+    return `<span class="hero-nav">${b(prev, -1)}${b(next, 1)}</span>`;
+  }
+
+  FR.V.today = function (ui, day) {
     const f = FR.focusDay();
-    const s = f.date;
+    const s = day && FR.inRange(day) && FR.isWorkday(day) ? day : f.date;
+    const t = FR.today();
     const w = FR.weekIndex(s);
     const weekTxt = 'Week ' + (w + 1) + ' of ' + FR.state.settings.weeks;
     const gear = `<a class="icon-btn gear" href="#settings" aria-label="Settings">${ICONS.settings}</a>`;
     const dowL = FR.DOW[FR.dow(s)];
+    const away = s !== f.date;
+    const rel = s === t ? 'Today' : s === FR.addDays(t, 1) ? 'Tomorrow' : s === FR.addDays(t, -1) ? 'Yesterday' : '';
+    const lead = away ? rel : f.mode === 'upcoming' ? 'First day' : f.mode === 'next' ? 'Next up' : f.mode === 'done' ? 'Last day' : '';
+    const back = away ? `<a class="back" href="#today">Back to ${f.mode === 'today' ? 'today' : FR.DOW_LONG[FR.dow(f.date)]}</a>` : '';
+    const right = `<div class="hero-right"><span class="when wk">${weekTxt}</span>${heroNav(s)}${gear}</div>`;
     if (FR.isOff(s)) {
-      return `<div class="today-wrap"><section class="today"><div class="hero" style="background:#eceef1;color:#3a404a"><div class="hero-top"><div><h1>${dowL}</h1><p class="when">${FR.long(s)}</p></div><div style="display:flex;gap:8px;align-items:center"><span class="when">${weekTxt}</span>${gear}</div></div><p class="label">${esc(FR.holidayName(s))}<span>No outfit needed. Enjoy it.</span></p></div></section>${weekSide(w, s)}</div>`;
+      return `<div class="today-wrap"><section class="today"><div class="hero" style="background:#eceef1;color:#3a404a"><div class="hero-top"><div>${lead ? `<p class="when" style="margin:0 0 4px">${lead}</p>` : ''}<h1>${dowL}</h1><p class="when">${FR.long(s)}</p>${back}</div>${right}</div><p class="label">${esc(FR.holidayName(s))}<span>No outfit needed. Enjoy it.</span></p></div><div class="today-body">${dayStrip(s)}</div></section>${weekSide(w, s)}</div>`;
     }
     const ids = FR.outfitIds(s);
     const o = FR.resolve(ids);
@@ -62,7 +103,6 @@
     const top = o.qz ? o.qz.color : o.polo.color;
     const txt = FR.textOn(top);
     const when = FR.long(s) + ', ' + (wfh ? 'work from home' : 'office');
-    const lead = f.mode === 'upcoming' ? 'First day' : f.mode === 'next' ? 'Next up' : f.mode === 'done' ? 'Last day' : '';
     const meet = FR.state.meetings[s] ? '<span class="pill meet" style="margin-top:8px">Big meeting</span>' : '';
     const label = o.qz ? `${esc(qzShort(o.qz))} quarter-zip<span>over ${esc(lower(o.polo.name))}</span>` : `${esc(o.polo.name)}<span>no layer</span>`;
     const beltCol = wfh ? 'transparent' : (o.belt ? o.belt.color : 'transparent');
@@ -75,32 +115,68 @@
     const leftTxt = curItem ? (FR.left(curItem) > 0 ? FR.left(curItem) + ' wear' + (FR.left(curItem) === 1 ? '' : 's') + ' left on ' + lower(qzShort(curItem)) : 'Re-wear, ' + lower(qzShort(curItem)) + ' is due for a wash') : '';
     const picker = `<div class="pick-head"><h2 id="qzHead">Quarter-zip</h2><span>${esc(leftTxt)}</span></div>
       <div class="pick" role="radiogroup" aria-labelledby="qzHead">${qzOpts.map((q) => `<button class="opt" role="radio" aria-checked="${q.id === cur}" data-act="pickQz" data-day="${s}" data-id="${q.id}">${q.sc === bestSc && qzOpts.length > 1 ? '<span class="best">Best</span>' : ''}<span class="sw" style="background:${q.color}"></span><span class="nm">${esc(q.name)}</span><span class="sc">${q.sc}${wfh ? ' top score' : ' with this fit'}</span></button>`).join('')}</div>`;
-    const canLog = s <= FR.today();
+    const canLog = s <= t;
+    const logE = FR.state.log[s];
     const actions = logged
-      ? `<div class="row-actions"><span class="btn grow" style="background:var(--good-bg);color:var(--good)">Logged</span><button class="btn" data-act="unlog" data-day="${s}">Undo</button></div>`
-      : `<div class="row-actions">${canLog ? `<button class="btn primary grow" data-act="log" data-day="${s}">Wore it</button>` : ''}<button class="btn ${canLog ? '' : 'grow'}" data-act="swap" data-day="${s}">Swap</button><a class="btn" href="${FR.gcalLink(s)}" target="_blank" rel="noopener">Calendar</a></div>${canLog ? '' : `<p class="status-line">You can log this on ${FR.DOW_LONG[FR.dow(s)]}, ${FR.long(s)}.</p>`}`;
+      ? `<div class="row-actions"><span class="btn grow" style="background:var(--good-bg);color:var(--good)">Logged</span><button class="btn" data-act="wore" data-day="${s}">Change</button><button class="btn" data-act="unlog" data-day="${s}">Undo</button></div>${logE.changed ? '<p class="status-line">You wore something other than the plan. The rest of the week re-planned around it.</p>' : ''}`
+      : `<div class="row-actions">${canLog ? `<button class="btn primary grow" data-act="log" data-day="${s}">Wore it</button><button class="btn" data-act="wore" data-day="${s}">Wore something else</button>` : ''}<button class="btn ${canLog ? '' : 'grow'}" data-act="swap" data-day="${s}">Swap</button><a class="btn" href="${FR.gcalLink(s)}" target="_blank" rel="noopener">Calendar</a></div>${canLog ? '' : `<p class="status-line">You can log this on ${FR.DOW_LONG[FR.dow(s)]}, ${FR.long(s)}.</p>`}`;
+    const lowNote = !logged && sc.score < FR.GOOD ? `<p class="note warn">This scores below ${FR.GOOD}. Nothing clean does better this day, so check Swap for a re-wear.</p>` : '';
 
-    return `<div class="today-wrap"><section class="today" aria-label="Today's outfit">
+    return `<div class="today-wrap"><section class="today" aria-label="${esc(FR.DOW_LONG[FR.dow(s)])}'s outfit">
       <div class="hero zip ${o.qz ? '' : 'nolayer'}" style="background:${top};color:${txt};--polo:${o.polo.color}">
-        <div class="hero-top"><div>${lead ? `<p class="when" style="margin:0 0 4px">${lead}</p>` : ''}<h1>${dowL}</h1><p class="when">${esc(when)}</p>${meet}</div><div style="display:flex;gap:8px;align-items:center"><span class="when" style="margin:0">${weekTxt}</span>${gear}</div></div>
+        <div class="hero-top"><div>${lead ? `<p class="when" style="margin:0 0 4px">${lead}</p>` : ''}<h1>${dowL}</h1><p class="when">${esc(when)}</p>${meet}${back}</div>${right}</div>
         <p class="label">${label}</p>
       </div>
       <div class="beltbar" style="background:${beltCol}"><button class="stamp-btn" data-act="why" data-day="${s}" aria-label="${wfh ? 'Top score' : 'Fit score'} ${sc.score}, see why">${stampHtml(sc)}</button></div>
       ${wfh ? `<div class="legs shorts"><p class="label">Shorts at home, so only the polo and quarter-zip are scored.</p></div>`
         : `<div class="legs" style="background:${o.pants.color};color:${FR.textOn(o.pants.color)}"><p class="label">${esc(o.pants.name)}</p><p class="extra">${esc([o.shoes && o.shoes.name, o.belt && lower(o.belt.name)].filter(Boolean).join(', '))}</p></div>`}
-      <div class="today-body">${picker}${actions}</div>
+      <div class="today-body">${dayStrip(s)}${logged ? '' : picker}${lowNote}${actions}</div>
     </section>${weekSide(w, s)}</div>`;
   };
 
   function weekSide(w, s) {
     const days = FR.weekDays(w);
-    return `<aside class="week-side" aria-label="This week"><div class="page-head" style="margin:0"><h2 class="title" style="font-size:28px">Week ${w + 1}</h2><a href="#plan" style="font-weight:500">Open plan</a></div>
-      <div class="wk-list">${days.map((d) => `<button class="wk-row ${d === s ? 'is-today' : ''}" data-act="dayMenu" data-day="${d}"><span class="dl"><b>${FR.DOW[FR.dow(d)]}</b><span>${FR.short(d)}</span></span>${FR.mini(d, null, 'sm')}<span class="txt">${esc(dayLabel(d))}</span></button>`).join('')}</div>
+    const t = FR.today();
+    return `<aside class="week-side" aria-label="Week ${w + 1}"><div class="page-head" style="margin:0"><h2 class="title" style="font-size:28px">Week ${w + 1}</h2><a href="#plan" style="font-weight:500">Open plan</a></div>
+      <div class="wk-list">${days.map((d) => { const sc = FR.isOff(d) ? null : FR.scoreOf(d); return `<a class="wk-row ${d === s ? 'is-sel' : ''}" href="#day-${d}" ${d === s ? 'aria-current="page"' : ''}><span class="dl"><b>${FR.DOW[FR.dow(d)]}</b><span>${d === t ? 'Today' : FR.short(d)}</span></span>${FR.mini(d, null, 'sm')}<span class="txt">${esc(dayLabel(d))}</span>${sc ? `<span class="sc num">${sc.score}</span>` : ''}</a>`; }).join('')}</div>
       ${laundryNote()}</aside>`;
   }
 
+  /* ---------- Wore something else ---------- */
+  FR.V.woreSheet = function (s, sel) {
+    const wfh = FR.isWfh(s);
+    const ids = { polo: sel.polo, pants: wfh ? null : sel.pants, qz: sel.qz || null };
+    const pants = ids.pants ? FR.item(ids.pants) : null;
+    const belt = pants ? FR.bestBeltFor(pants, FR.owned('belt')) : null;
+    const full = Object.assign({}, ids, { belt: belt ? belt.id : null, shoes: wfh ? null : ((FR.owned('shoes')[0] || {}).id || null) });
+    const sc = FR.scoreOf(s, full);
+    const group = (k, title, items, none) => `<div class="wpick"><h3 id="wp-${k}">${title}</h3><div class="wopts" role="radiogroup" aria-labelledby="wp-${k}">${items.map((i) => `<button class="wopt" role="radio" aria-checked="${(ids[k] || '') === i.id}" data-act="wpick" data-k="${k}" data-id="${i.id}"><span class="sw" style="background:${i.color}"></span><span>${esc(shortName(i))}</span></button>`).join('')}${none ? `<button class="wopt" role="radio" aria-checked="${!ids[k]}" data-act="wpick" data-k="${k}" data-id=""><span class="sw none"></span><span>None</span></button>` : ''}</div></div>`;
+    return `<div class="sheet-in"><span class="grab"></span>
+      <div class="sheet-head"><h2 id="sheetTitle">What did you wear?</h2><button class="link-btn" data-act="close">Cancel</button></div>
+      <div class="wore-preview">${FR.mini(s, full, 'lg')}<div style="flex:1;min-width:0"><p style="font-size:15px">${esc(cap1(FR.brief(s, full)))}</p><p class="sub">${FR.DOW_LONG[FR.dow(s)]}, ${FR.long(s)}${wfh ? ', work from home' : ''}</p></div>${stampHtml(sc, '', true)}</div>
+      ${group('polo', 'Polo', FR.owned('polo'))}
+      ${wfh ? '' : group('pants', 'Pants', FR.owned('pants'))}
+      ${group('qz', 'Quarter-zip', FR.owned('qz'), true)}
+      <p class="hint" style="margin-top:0">Logging moves these to the hamper, and the rest of the week re-plans around them.</p>
+      <button class="btn primary" data-act="woreLog" data-day="${s}" ${ids.polo && (wfh || ids.pants) ? '' : 'disabled'}>Log this outfit</button>
+    </div>`;
+  };
+
   /* ---------- Plan ---------- */
+  /* Two weeks at a time; the arrows move one week. */
   FR.V.plan = function (w) {
+    const n = FR.state.settings.weeks;
+    const ws = [w, w + 1].filter((i) => i < n);
+    const a = FR.weekDays(ws[0])[0], b = FR.weekDays(ws[ws.length - 1])[4];
+    const first = w === 0, last = w >= n - 2;
+    return `<div class="page">
+      <div class="page-head"><div><h1 class="title">${ws.length > 1 ? 'Weeks ' + (ws[0] + 1) + ' and ' + (ws[1] + 1) : 'Week ' + (ws[0] + 1)}</h1><p class="sub">${FR.long(a)} to ${FR.long(b)}, of ${n}</p></div>
+        <div class="week-nav"><button class="icon-btn" data-act="week" data-dir="-1" aria-label="Back one week" ${first ? 'disabled style="opacity:.4"' : ''}>‹</button><button class="icon-btn" data-act="week" data-dir="1" aria-label="Forward one week" ${last ? 'disabled style="opacity:.4"' : ''}>›</button><a class="icon-btn" href="#settings" aria-label="Settings">${ICONS.settings}</a></div></div>
+      ${ws.map(planWeekHtml).join('')}
+    </div>`;
+  };
+
+  function planWeekHtml(w) {
     const days = FR.weekDays(w);
     const t = FR.today();
     const rows = days.map((s) => {
@@ -116,35 +192,37 @@
         <span class="dl"><b>${FR.DOW[FR.dow(s)]}</b><span>${FR.short(s)}</span></span>${FR.mini(s)}
         <span class="info"><span class="txt" style="${off ? 'color:var(--faint)' : ''}">${esc(dayLabel(s))}</span><span class="tags">${tags.join('')}</span></span>${stampHtml(sc, '', true)}</button>`;
     }).join('');
-    const first = w === 0, last = w >= FR.state.settings.weeks - 1;
-    return `<div class="page">
-      <div class="page-head"><div><h1 class="title">Week ${w + 1}</h1><p class="sub">${FR.long(days[0])} to ${FR.long(days[4])}, of ${FR.state.settings.weeks}</p></div>
-        <div class="week-nav"><button class="icon-btn" data-act="week" data-dir="-1" aria-label="Previous week" ${first ? 'disabled style="opacity:.4"' : ''}>‹</button><button class="icon-btn" data-act="week" data-dir="1" aria-label="Next week" ${last ? 'disabled style="opacity:.4"' : ''}>›</button><a class="icon-btn" href="#settings" aria-label="Settings">${ICONS.settings}</a></div></div>
+    const cur = FR.weekIndex(t) === w;
+    return `<section class="plan-week" aria-label="Week ${w + 1}">
+      <div class="sec-head"><h2>Week ${w + 1}<span>${FR.short(days[0])} to ${FR.short(days[4])}${cur ? ', this week' : ''}</span></h2>
+        <div class="row-actions"><button class="btn line small" data-act="replan" data-week="${w}">Re-plan</button><button class="btn line small" data-act="ics" data-week="${w}">Add to calendar</button></div></div>
       <div class="days">${rows}</div>
       <div style="margin-top:12px">${weekNote(w)}</div>
-      <div class="row-actions" style="margin-top:12px"><button class="btn primary grow" data-act="replan" data-week="${w}">Re-plan week</button><button class="btn" data-act="ics" data-week="${w}">Add week to calendar</button></div>
-    </div>`;
-  };
+    </section>`;
+  }
 
   function weekNote(w) {
     const days = FR.weekDays(w).filter((s) => !FR.isOff(s) && FR.outfitIds(s));
+    if (!days.length) return '<p class="note">No workdays this week.</p>';
     const t = FR.today();
     const current = FR.weekIndex(t) === w;
     const uses = {};
     days.forEach((s) => { if (FR.state.log[s] || (current && s < t)) return; const p = FR.state.plan[s]; if (p) ['polo', 'pants', 'qz'].forEach((k) => { if (p[k]) uses[p[k]] = (uses[p[k]] || 0) + 1; }); });
-    const over = Object.keys(uses).map((id) => { const it = FR.item(id); const avail = current ? FR.left(it) : FR.capacity(it); return { it, extra: uses[id] - avail }; }).filter((x) => x.extra > 0).sort((a, b) => b.extra - a.extra);
-    if (over.length) {
-      const x = over[0];
-      const more = over.length > 1 ? ' ' + (over.length - 1) + ' more piece' + (over.length > 2 ? 's are' : ' is') + ' stretched too.' : '';
-      return `<p class="note warn">${esc(x.it.name)} is planned ${x.extra} more time${x.extra > 1 ? 's' : ''} than it has clean wears before laundry.${more} Mark another piece as bought in Closet, or raise its wears per wash.</p>`;
-    }
-    const keys = days.map((s) => { const i = FR.outfitIds(s); return i.polo + i.pants + i.qz; });
-    const repeats = keys.length - new Set(keys).size;
-    const rewears = days.filter((s) => { const p = FR.state.plan[s]; return p && !FR.state.log[s]; }).length;
-    const toBuy = FR.state.items.filter((i) => !i.owned && !i.retired && i.cat !== 'belt' && i.cat !== 'shoes').length;
-    if (!days.length) return '<p class="note">No workdays this week.</p>';
-    if (repeats) return `<p class="note warn">${repeats} repeat${repeats > 1 ? 's' : ''} this week. Your clean clothes run out before the week does.</p>`;
-    return `<p class="note good">No repeats this week.${rewears && toBuy ? ' Marking to-buy pieces as bought gives the planner more options.' : ''}</p>`;
+    const over = Object.keys(uses).map((id) => { const it = FR.item(id); const avail = current ? FR.left(it) : FR.capacity(it); return { it, extra: uses[id] - avail }; }).filter((x) => x.extra > 0);
+    const low = days.filter((s) => !FR.state.log[s] && FR.scoreOf(s).score < FR.GOOD);
+    const keyOf = (s) => FR.outfitKey(FR.outfitIds(s));
+    const earlier = (k) => [w - 1, w - 2].filter((i) => i >= 0).find((i) => FR.weekDays(i).some((d) => !FR.isOff(d) && FR.outfitIds(d) && keyOf(d) === k));
+    const lastWk = days.filter((s) => earlier(keyOf(s)) === w - 1).length;
+    const twoWk = days.filter((s) => earlier(keyOf(s)) === w - 2).length;
+    const msgs = [];
+    if (low.length) msgs.push(low.map((s) => FR.DOW_LONG[FR.dow(s)]).join(' and ') + (low.length > 1 ? ' score' : ' scores') + ' below ' + FR.GOOD + '. Nothing in your closet does better there.');
+    if (over.length) msgs.push('To keep every day at ' + FR.GOOD + '+, the ' + over.map((x) => lower(x.it.name)).join(' and the ') + (over.length > 1 ? ' each get' : ' gets') + ' an extra wear before laundry.');
+    const reps = [];
+    if (twoWk) reps.push(twoWk + (twoWk > 1 ? ' outfits repeat' : ' outfit repeats') + ' from two weeks ago');
+    if (lastWk) reps.push(lastWk + (lastWk > 1 ? ' outfits repeat' : ' outfit repeats') + ' from last week');
+    const repTxt = reps.length ? ' ' + cap1(reps.join(', and ')) + '.' : '';
+    if (msgs.length) return `<p class="note warn">${esc(msgs.join(' ') + repTxt)}</p>`;
+    return `<p class="note good">Every day scores ${FR.GOOD} or higher.${esc(repTxt)}</p>`;
   }
 
   FR.V.daySheet = function (s) {
@@ -156,7 +234,8 @@
       <div class="sheet-head"><h2 id="sheetTitle">${FR.DOW_LONG[FR.dow(s)]}, ${FR.long(s)}</h2><button class="link-btn" data-act="close">Close</button></div>
       <div style="display:flex;gap:14px;align-items:center">${FR.mini(s, null, 'lg')}<div style="flex:1"><p style="font-size:15px">${esc(dayLabel(s))}</p><p class="sub">${off ? '' : FR.isWfh(s) ? 'Work from home' : 'Office'}</p></div>${stampHtml(sc)}</div>
       <div class="row-actions">
-        ${off ? '' : `<button class="btn primary grow" data-act="swap" data-day="${s}">Swap outfit</button>`}
+        <a class="btn primary grow" href="#day-${s}">Open day</a>
+        ${off ? '' : `<button class="btn" data-act="swap" data-day="${s}">Swap outfit</button>`}
         ${off ? '' : `<button class="btn" data-act="meeting" data-day="${s}" aria-pressed="${!!FR.state.meetings[s]}">${FR.state.meetings[s] ? 'Remove big meeting' : 'Flag big meeting'}</button>`}
       </div>
       <div class="row-actions">
@@ -167,34 +246,40 @@
   };
 
   /* ---------- Swap sheet ---------- */
-  FR.V.swapSheet = function (s, keep, pick) {
+  FR.V.swapSheet = function (s, keep, pick, more) {
     const cur = FR.state.plan[s] || {};
-    const list = FR.candidates(s, keep);
-    const sel = Math.min(pick || 0, Math.max(0, list.length - 1));
+    const all = FR.candidates(s, keep);
+    const nGood = all.filter((c) => c.good).length;
+    const shown = all.slice(0, Math.min(nGood, 8)).map((c, i) => ({ c, i }));
+    if (more) all.slice(nGood, nGood + 8).forEach((c, j) => shown.push({ c, i: nGood + j }));
+    const sel = shown.some((x) => x.i === pick) ? pick : (shown[0] ? shown[0].i : 0);
     const name = (id) => { const i = FR.item(id); return i ? i.name : ''; };
     const chips = [['polo', 'Keep ' + lower(name(cur.polo))]];
     if (cur.pants) chips.push(['pants', 'Keep ' + lower(name(cur.pants))]);
     if (cur.qz) chips.push(['qz', 'Keep ' + lower(qzShort(FR.item(cur.qz)))]);
     return `<div class="sheet-in"><span class="grab"></span>
       <div class="sheet-head"><h2 id="sheetTitle">Swap ${FR.DOW_LONG[FR.dow(s)]}</h2><button class="link-btn" data-act="close">Cancel</button></div>
-      <p class="sub" style="margin-top:-6px">Clean clothes first, best fits on top.</p>
+      <p class="sub" style="margin-top:-6px">Outfits scoring ${FR.GOOD} or higher, clean clothes first.</p>
       <div class="keeps" role="group" aria-label="Keep">${chips.map(([k, l]) => `<button aria-pressed="${!!(keep && keep[k])}" data-act="keep" data-k="${k}">${esc(l)}</button>`).join('')}</div>
-      <div class="cands" role="radiogroup" aria-label="Outfits">${list.length ? list.map((c, i) => {
-        const o = FR.resolve(c.ids);
+      <div class="cands" role="radiogroup" aria-label="Outfits">${shown.length ? shown.map(({ c, i }) => {
         const words = FR.brief(s, c.ids);
         const note = c.notes[0] || 'Fresh combo';
-        return `<button class="cand" role="radio" aria-checked="${i === sel}" data-act="cand" data-i="${i}">${FR.mini(s, c.ids)}<span class="info"><b>${esc(words.charAt(0).toUpperCase() + words.slice(1))}</b><i class="${/Re-wear|Same|Wore|Uses/.test(note) ? 'warn' : ''}">${esc(note)}</i></span>${stampHtml(FR.scoreOf(s, c.ids), '', true)}</button>`;
-      }).join('') : '<p class="note">Nothing matches. Turn off a keep filter.</p>'}</div>
-      ${list.length ? `<button class="btn primary" data-act="useCand" data-day="${s}" data-i="${sel}">Use this outfit</button>` : ''}
+        const divider = more && i === nGood ? `<p class="cands-div">Below ${FR.GOOD}</p>` : '';
+        return `${divider}<button class="cand" role="radio" aria-checked="${i === sel}" data-act="cand" data-i="${i}">${FR.mini(s, c.ids)}<span class="info"><b>${esc(cap1(words))}</b><i class="${/Extra|Same|Wore|Uses|Planned again/.test(note) ? 'warn' : ''}">${esc(note)}</i></span>${stampHtml(FR.scoreOf(s, c.ids), '', true)}</button>`;
+      }).join('') : `<p class="note">${nGood ? '' : 'Nothing scores ' + FR.GOOD + '+ with these keep filters. '}Turn off a filter or show the rest.</p>`}</div>
+      ${all.length > nGood ? `<button class="link-btn" style="align-self:flex-start" data-act="swapMore">${more ? 'Hide' : 'Show'} ${Math.min(8, all.length - nGood)} options below ${FR.GOOD}</button>` : ''}
+      ${shown.length ? `<button class="btn primary" data-act="useCand" data-day="${s}" data-i="${sel}">Use this outfit</button>` : ''}
     </div>`;
   };
 
   FR.V.whySheet = function (s) {
     const sc = FR.scoreOf(s);
+    const verdict = sc.score >= FR.GOOD ? 'High enough to suggest.' : 'Below ' + FR.GOOD + ', so the planner only uses it when nothing better is clean.';
     return `<div class="sheet-in why"><span class="grab"></span>
-      <div class="sheet-head"><h2 id="sheetTitle">${sc.top ? 'Top score' : 'Fit score'} ${sc.score}</h2><button class="link-btn" data-act="close">Close</button></div>
-      <p class="sub" style="margin-top:-6px">${sc.top ? 'On WFH days only the polo and quarter-zip count.' : 'Every fit starts at 60, then each choice adds or subtracts.'}</p>
-      ${sc.rows.map((r) => `<div class="row"><div><b>${esc(r.k)}</b><p>${esc(r.note)}</p></div><span class="pts ${r.pts > 0 ? 'pos' : r.pts < 0 ? 'neg' : ''}">${r.pts > 0 ? '+' : r.pts < 0 ? '−' : ''}${Math.abs(r.pts)}</span></div>`).join('')}
+      <div class="sheet-head"><h2 id="sheetTitle">${sc.top ? 'Top score' : 'Fit score'} ${sc.score}, grade ${FR.grade(sc.score)}</h2><button class="link-btn" data-act="close">Close</button></div>
+      <p class="sub" style="margin-top:-6px">${sc.top ? 'On WFH days only the polo and quarter-zip count.' : 'Scored out of 100 in five parts.'} ${verdict}</p>
+      ${sc.rows.map((r) => `<div class="row"><div><b>${esc(r.k)}</b><p>${esc(r.note)}</p><span class="meter" aria-hidden="true"><span style="width:${Math.round((r.pts / r.max) * 100)}%"></span></span></div><span class="pts">${r.pts}<small> / ${r.max}</small></span></div>`).join('')}
+      <p class="hint">A is 90 and up, B is 80 to 89, C is 70 to 79, D is 60 to 69.</p>
     </div>`;
   };
 

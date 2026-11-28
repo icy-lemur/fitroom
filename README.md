@@ -4,8 +4,9 @@ A planner for a 12-week summer internship wardrobe. It plans Monday to Friday fr
 
 ## What's in it
 
-- **Today**: the day's outfit as a color stack, with a quarter-zip picker, score, and buttons to log it, swap it, or add it to your calendar. On WFH days only the top is scored.
-- **Plan**: one row per day. Tap a day to swap the outfit, flag a big meeting, mark a day off, or log it. Re-plan the week or download the whole week as a calendar file.
+- **Today**: the day's outfit as a color stack, with a quarter-zip picker, score, and buttons to log it, swap it, or add it to your calendar. On WFH days only the top is scored. Tap a day in the week strip (phone) or the week list (laptop), or use the arrows, to see any other day the same way.
+- **Logging**: tap **Wore it** to log the plan. If you wore something different, tap **Wore something else**, pick the polo, pants and quarter-zip, and tap **Log this outfit**; the rest of the week re-plans around it. On a logged day, **Change** fixes it and **Undo** removes it.
+- **Plan**: two weeks at a time, with arrows to move a week. Tap a day to open it, swap the outfit, flag a big meeting, mark a day off, or log it. Each week can be re-planned or downloaded as a calendar file.
 - **Laundry**: whether your clean clothes last until wash day, with each item's wears left. Tap an item to move a wear between clean and the hamper.
 - **Report**: wears per item, which polo and pants pairs you've tried, and a 12-week calendar of every outfit.
 - **Closet**: every piece with its color. Set how many you own and how many wears it gets per wash, mark to-buy pieces as bought, or add new ones.
@@ -42,4 +43,8 @@ Add `?today=2027-06-01` to the URL to see the app as if it were that date, for e
 
 ## How scoring works
 
-Office days start at 60. Points are added or subtracted for the polo and pants pairing, the quarter-zip against the pants, contrast at the collar, the belt, polish (always tucked), and the shoes. WFH days score only the polo and quarter-zip, by how much the collar stands out against the layer. Tap the score stamp on Today to see the breakdown.
+Office days are scored out of 100 in five parts: pants and polo (30), quarter-zip and pants (25), how the polo collar shows against the quarter-zip (20), light and dark balance across the outfit (15), and details like the belt, white sneakers and tucking (10). WFH days score only the top: the collar against the layer (70) and how the layer reads on camera (30). Tap the score stamp to see the breakdown.
+
+Grades are straight letters: A is 90 and up, B is 80 to 89, C is 70 to 79, D is 60 to 69, F is below 60.
+
+The planner only suggests outfits scoring 85 or higher. It plans each week as a whole and prefers, in order: a clean 85+ outfit you haven't worn in two weeks, a clean 85+ outfit from last week, then an 85+ outfit that needs one extra wear on a piece before laundry. It only goes below 85 when nothing else works, and says so. It keeps this week and the next two planned.

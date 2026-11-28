@@ -29,7 +29,7 @@ window.FR = window.FR || {};
     const item = (id, cat, name, color, family, extra) => Object.assign(
       { id, cat, name, color, family, qty: 1, wears: cat === 'qz' ? 2 : 1, owned: true, retired: false }, extra || {});
     return {
-      version: 1,
+      version: 2,
       updatedAt: 0,
       settings: {
         startDate: '2027-05-24',
@@ -51,10 +51,10 @@ window.FR = window.FR || {};
         item('polo-black', 'polo', 'Black polo', '#1b1c1f', 'black'),
         item('pants-black', 'pants', 'Black chinos', '#1d1e21', 'black'),
         item('pants-tan', 'pants', 'Light tan chinos', '#cdb48f', 'tan'),
-        item('pants-navy', 'pants', 'Navy chinos', '#1e2a44', 'navy', { owned: false }),
+        item('pants-navy', 'pants', 'Navy chinos', '#1e2a44', 'navy'),
         item('qz-oat', 'qz', 'Oatmeal quarter-zip', '#d9ccb4', 'oat'),
-        item('qz-navy', 'qz', 'Navy quarter-zip', '#26324e', 'navy', { owned: false }),
-        item('qz-grey', 'qz', 'Heather grey quarter-zip', '#8f9399', 'grey', { owned: false }),
+        item('qz-navy', 'qz', 'Navy quarter-zip', '#26324e', 'navy'),
+        item('qz-grey', 'qz', 'Heather grey quarter-zip', '#8f9399', 'grey'),
         item('belt-brown', 'belt', 'Dark brown belt', '#4a2f1d', 'brown'),
         item('belt-black', 'belt', 'Black belt', '#151515', 'black'),
         item('shoes-white', 'shoes', 'White Club C 85s', '#f4f4f2', 'white')
