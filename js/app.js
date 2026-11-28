@@ -123,7 +123,14 @@
         changed(); closeSheet(); render({ keepScroll: true }); break;
       }
       case 'week': ui.planWeek = Math.max(0, Math.min(st.weeks - 2, ui.planWeek + Number(el.dataset.dir))); render(); break;
-      case 'replan': FR.planWeek(+el.dataset.week, { force: true }); changed(); render({ keepScroll: true }); toast('Week re-planned'); break;
+      case 'replan': {
+        const w = +el.dataset.week;
+        const snap = JSON.stringify(FR.weekDays(w).map((d) => [d, FR.state.plan[d] || null]));
+        FR.planWeek(w, { force: true, shuffle: true });
+        changed(); render({ keepScroll: true });
+        toast('Week ' + (w + 1) + ' re-planned', () => { JSON.parse(snap).forEach(([d, p]) => { if (p) FR.state.plan[d] = p; else delete FR.state.plan[d]; }); FR.save(); render({ keepScroll: true }); });
+        break;
+      }
       case 'replanAll': replanOpen(); changed(); toast('Open days re-planned'); break;
       case 'ics': FR.download('fit-room-week-' + (+el.dataset.week + 1) + '.ics', FR.weekIcs(+el.dataset.week), 'text/calendar'); break;
       case 'used': FR.adjustUsed(id, Number(el.dataset.d)); render({ keepScroll: true }); break;

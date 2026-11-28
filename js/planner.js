@@ -13,6 +13,7 @@
   const PIECES = ['polo', 'pants', 'qz'];
   const BEAM = 120;
   FR.AHEAD = 3; /* weeks kept planned: this one and the next two */
+  const shuffleHistory = {}; /* per week, this session only */
 
   const key = (ids) => [ids.polo, ids.pants || '-', ids.qz || '-'].join('|');
   FR.outfitKey = key;
@@ -42,7 +43,7 @@
     const inWeek = [], recent = [];
     const add = (d, ids) => {
       if (!ids || !ids.polo || d === s) return;
-      const e = { d, k: key(ids), polo: ids.polo, pp: ids.polo + '|' + ids.pants, qp: ids.qz + '|' + ids.pants };
+      const e = { d, k: key(ids), polo: ids.polo, ids, pp: ids.polo + '|' + ids.pants, qp: ids.qz + '|' + ids.pants };
       if (FR.weekIndex(d) === weekI) inWeek.push(e);
       else if (Math.abs(FR.diffDays(d, s)) <= 41) recent.push(e);
     };
@@ -97,19 +98,25 @@
     PIECES.forEach((k) => {
       const id = ids[k];
       if (!id || caps[id] === undefined || caps[id] > 0) return;
-      if (wfh) { adj -= 12; notes.push('Re-wears the ' + pieceName(id) + ', fine at home'); }
+      if (wfh) {
+        /* Re-wearing at home barely matters, unless the piece still has an office day
+           coming up this week: then the office would get it already worn. */
+        const later = picks.concat(near.inWeek).some((p) => p.d > s && !FR.isWfh(p.d) && p.ids && p.ids[k] === id);
+        if (later) { adj -= 60; notes.push('The ' + pieceName(id) + ' is still needed for the office later this week'); }
+        else { adj -= 2; notes.push('Re-wears the ' + pieceName(id) + ', fine at home'); }
+      }
       else if (caps[id] <= -1) { adj -= 80; notes.push('Second extra wear on the ' + pieceName(id)); }
       else { adj -= k === 'polo' ? 40 : 15; notes.push('Extra wear on the ' + pieceName(id) + ' before laundry'); }
     });
     const k = key(ids);
     if (near.inWeek.some((x) => x.k === k) || picks.some((p) => p.k === k)) {
-      adj -= wfh ? 15 : FR.state.settings.noRepeatWeek ? 60 : 20;
+      adj -= wfh ? 5 : FR.state.settings.noRepeatWeek ? 60 : 20;
       notes.push(wfh ? 'Same top as earlier this week' : 'Same outfit as earlier this week');
     }
     const rec = near.nearest[k];
     if (rec) {
       const gap = rec.gap;
-      const pen = gap < 14 ? (wfh ? 8 : 20) : gap < 28 ? (wfh ? 4 : 10) : (wfh ? 1 : 4);
+      const pen = gap < 14 ? (wfh ? 3 : 20) : gap < 28 ? (wfh ? 1 : 10) : (wfh ? 0 : 4);
       adj -= pen * soft;
       const wk = Math.round(gap / 7);
       notes.push(rec.d < s ? (gap < 14 ? 'Wore this ' + gap + ' days ago' : 'Repeat from ' + wk + ' weeks ago') : (gap < 14 ? 'Planned again ' + gap + ' days later' : 'Repeats ' + wk + ' weeks later'));
@@ -120,15 +127,19 @@
       if (other(near.pairs['p' + pp]) || picks.some((p) => p.k !== k && p.ids.polo === ids.polo && p.ids.pants === ids.pants)) adj -= 3;
       if (other(near.pairs['q' + qp]) || picks.some((p) => p.k !== k && p.ids.qz === ids.qz && p.ids.pants === ids.pants)) adj -= 3;
     }
-    adj -= (wfh ? 1.5 : 3) * (counts[k] || 0);
+    adj -= (wfh ? 0.5 : 3) * (counts[k] || 0);
     const adjDays = [FR.addDays(s, -1), FR.addDays(s, 1)];
     if (picks.some((a) => adjDays.includes(a.d) && a.polo === ids.polo) || near.inWeek.some((a) => adjDays.includes(a.d) && a.polo === ids.polo)) adj -= 3;
     if (FR.state.meetings[s]) adj += 0.5 * (score - FR.floorFor(s)) + 10 * (score >= 90);
     return { ids, score, good, adj, notes };
   }
 
+  /* opts.force re-plans days that already have a plan. opts.shuffle (the Re-plan button)
+     also nudges every outfit by a little randomness and steers away from what each day had,
+     so every tap gives a different plan that still follows the rules. */
   FR.planWeek = function (weekI, opts) {
     const force = opts && opts.force;
+    const shuffle = opts && opts.shuffle;
     const t = FR.today();
     const days = FR.weekDays(weekI).filter((s) => {
       if (!FR.inRange(s) || FR.isOff(s) || FR.state.log[s]) return false;
@@ -137,7 +148,20 @@
       return !(p && p.locked) && (force || !p || !p.polo);
     });
     if (!days.length) return;
-    days.forEach((s) => { delete FR.state.plan[s]; });
+    const prev = {};
+    days.forEach((s) => { if (FR.state.plan[s] && FR.state.plan[s].polo) prev[s] = key(FR.state.plan[s]); delete FR.state.plan[s]; });
+    const jitter = {};
+    /* Without shuffle, a forced re-plan (after a swap, a quarter-zip pick or a log) keeps
+       each day's outfit unless changing it is clearly better. */
+    /* Outfits each day had in the last few re-plans, so repeated taps keep finding new weeks. */
+    const hist = (shuffleHistory[weekI] = shuffleHistory[weekI] || []);
+    if (shuffle) { hist.push(prev); if (hist.length > 4) hist.shift(); }
+    const nudge = (s, k) => {
+      if (!shuffle) return prev[s] === k ? 8 : 0;
+      const nk = s + k;
+      if (jitter[nk] === undefined) jitter[nk] = Math.random() * (FR.isWfh(s) ? 6 : 10) - (prev[s] === k ? 15 : hist.some((h) => h[s] === k) ? 8 : 0);
+      return jitter[nk];
+    };
     const counts = useCount();
     const meet = (s) => (FR.state.meetings[s] ? 0 : FR.isWfh(s) ? 2 : 1);
     days.sort((a, b) => meet(a) - meet(b) || (a < b ? -1 : 1));
@@ -149,7 +173,7 @@
       const next = [];
       beam.forEach((st) => opts2.forEach((ids) => {
         const j = judge(s, ids, st.caps, near, counts, st.picks, memo);
-        next.push({ st, j, adj: st.adj + j.adj });
+        next.push({ st, j, adj: st.adj + j.adj + nudge(s, key(ids)) });
       }));
       next.sort((a, b) => b.adj - a.adj);
       beam = next.slice(0, BEAM).map((n) => {
