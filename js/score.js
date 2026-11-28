@@ -1,28 +1,39 @@
 /* Fit Room: outfit scoring, out of 100.
-   Office days score the whole outfit in five parts:
-     pants and polo 30, quarter-zip and pants 25, collar 20, balance 15, details 10.
-   WFH days score the top only: collar 70, layer on camera 30.
-   Grades are straight letters: A 90+, B 80s, C 70s, D 60s, F below. Planner suggestions need 85+. */
+   You wear a quarter-zip over a tucked polo every day, so the layer and the pants carry the
+   look and the polo mostly shows as a collar in the V. Office days score five parts:
+     quarter-zip and pants 35, collar 25, polo and pants 15 (for when the layer comes off),
+     light and dark balance 15, details 10.
+   WFH days score the top only: collar 65, layer on camera 35.
+   Grades are straight letters: A 90+, B 80s, C 70s, D 60s, F below. */
 (function (FR) {
   'use strict';
 
-  FR.GOOD = 85;    /* office floor: the planner doesn't suggest less */
-  FR.GREAT = 90;   /* office target */
+  FR.GOOD = 80;      /* office floor: the planner only goes lower when nothing else works */
   FR.WFH_FLOOR = 75;
   FR.floorFor = (s) => (FR.isWfh(s) ? FR.WFH_FLOOR : FR.GOOD);
 
-  const PP = {
-    black: { white: [27, 'High contrast, clean and classic'], navy: [13, 'Two darks, so it reads flat'], blue: [22, 'Soft contrast that works'], grey: [25, 'Cool grey on black looks sharp'], black: [10, 'All black is heavy for a summer office'] },
-    tan: { white: [24, 'Bright and summery, a little light'], navy: [30, 'The classic pairing'], blue: [28, 'Light, fresh and very office'], grey: [19, 'Fine, a little muted'], black: [26, 'Bold contrast that looks expensive'] },
-    navy: { white: [28, 'Crisp and nautical'], navy: [5, 'Navy on navy, and the two shades fight'], blue: [27, 'Tonal blues, an easy win'], grey: [23, 'Calm and professional'], black: [12, 'Black and navy are hard to tell apart'] },
-    grey: { white: [25, 'Clean and modern'], navy: [27, 'Navy over grey is sharp'], blue: [24, 'Cool and easy'], grey: [8, 'Grey on grey washes out'], black: [23, 'Strong and simple'] },
-    olive: { white: [26, 'Fresh contrast'], navy: [25, 'Earthy and sharp'], blue: [19, 'Works, a little casual'], grey: [16, 'A bit muted'], black: [23, 'Bold and grounded'] }
-  };
+  /* Quarter-zip (rows) over pants (columns), out of 35. */
   const QP = {
-    oat: { black: [21, 'A warm layer over black works'], tan: [5, 'Too close to the pants, so it washes out'], navy: [25, 'Cream over navy is sharp'], grey: [20, 'Soft and warm'], olive: [22, 'Earth tones that match'] },
-    navy: { black: [14, 'Dark on dark, a bit heavy'], tan: [25, 'Navy over tan is the classic'], navy: [5, 'Navy layer on navy pants blends together'], grey: [23, 'Sharp and professional'], olive: [22, 'Rich and grounded'] },
-    grey: { black: [22, 'Easy neutral over black'], tan: [18, 'Neutral over tan, a little muted'], navy: [22, 'Easy neutral over navy'], grey: [6, 'Grey on grey washes out'], olive: [20, 'Easy neutral over olive'] },
-    black: { black: [6, 'All black is heavy in summer'], tan: [23, 'Bold contrast over tan'], navy: [10, 'Dark on dark'], grey: [22, 'Clean and sharp'], olive: [20, 'Grounded'] }
+    oat: { black: [31, 'Cream over black is sharp'], tan: [22, 'Tonal neutrals, soft but a little washed out'], navy: [35, 'Cream over navy is a standout'], grey: [28, 'Soft and warm'], olive: [30, 'Earth tones that match'] },
+    navy: { black: [22, 'Navy over black is dark and a bit heavy'], tan: [35, 'Navy over tan is the classic'], navy: [13, 'Navy on navy, and the shades never quite match'], grey: [31, 'Sharp and professional'], olive: [30, 'Rich and grounded'] },
+    grey: { black: [30, 'Heather grey over black looks clean and modern'], tan: [28, 'Grey over tan, an easy neutral'], navy: [31, 'Grey over navy is calm and professional'], grey: [12, 'Grey on grey washes out'], olive: [27, 'Easy neutral over olive'] },
+    black: { black: [12, 'All black is heavy in summer'], tan: [31, 'Bold contrast over tan'], navy: [16, 'Dark on dark'], grey: [29, 'Clean and sharp'], olive: [28, 'Grounded'] }
+  };
+  /* Polo collar (rows) inside the quarter-zip's V (columns), out of 25. */
+  const CP = {
+    white: { oat: [17, 'White under cream is soft, the collar barely shows'], navy: [25, 'Crisp white collar against navy'], grey: [22, 'White collar stands out on grey'], black: [25, 'Crisp white collar against black'] },
+    navy: { oat: [24, 'Navy collar pops against cream'], navy: [5, 'The collar disappears into the layer'], grey: [21, 'Navy collar shows well on grey'], black: [10, 'Navy against black looks muddy'] },
+    blue: { oat: [19, 'Light blue against cream, gentle contrast'], navy: [24, 'Light blue pops against navy'], grey: [16, 'Blue on grey is a bit muted'], black: [22, 'Light blue stands out on black'] },
+    grey: { oat: [14, 'Grey under cream, low contrast'], navy: [22, 'Grey collar shows well on navy'], grey: [5, 'The collar disappears into the layer'], black: [20, 'Grey collar is clean on black'] },
+    black: { oat: [22, 'Black collar is bold against cream'], navy: [10, 'Black against navy looks muddy'], grey: [21, 'Black collar is sharp on grey'], black: [5, 'The collar disappears into the layer'] }
+  };
+  /* Pants (rows) and polo (columns), out of 15: how it looks with the layer off. */
+  const PP = {
+    black: { white: [14, 'White on black, clean and classic'], navy: [7, 'Two darks, flat with the layer off'], blue: [12, 'Soft contrast that works'], grey: [13, 'Cool grey on black looks sharp'], black: [6, 'All black, heavy for summer'] },
+    tan: { white: [13, 'Bright and summery'], navy: [15, 'The classic pairing'], blue: [15, 'Fresh and very office'], grey: [10, 'Fine, a little muted'], black: [13, 'Bold contrast'] },
+    navy: { white: [15, 'Crisp and nautical'], navy: [4, 'Navy on navy, and the shades fight'], blue: [14, 'Tonal blues, an easy win'], grey: [12, 'Calm and professional'], black: [6, 'Black and navy blur together'] },
+    grey: { white: [13, 'Clean and modern'], navy: [14, 'Navy over grey is sharp'], blue: [12, 'Cool and easy'], grey: [5, 'Grey on grey washes out'], black: [12, 'Strong and simple'] },
+    olive: { white: [13, 'Fresh contrast'], navy: [13, 'Earthy and sharp'], blue: [10, 'Works, a little casual'], grey: [9, 'A bit muted'], black: [12, 'Bold and grounded'] }
   };
   const BP = {
     black: { black: [6, 'Belt matches the pants'], brown: [-10, 'Brown belt with black pants clashes'], tan: [-6, 'Too casual against black'] },
@@ -31,7 +42,7 @@
     grey: { black: [6, 'Black belt keeps grey crisp'], brown: [4, 'Warm and easy'], tan: [2, 'A bit casual'] },
     olive: { brown: [6, 'Brown and olive go together'], tan: [5, 'Summery'], black: [0, 'Works, brown is warmer'] }
   };
-  const CAMERA = { navy: [30, 'Navy reads sharp on camera'], grey: [27, 'Heather grey is easy on camera'], oat: [26, 'Oatmeal looks warm on camera'], black: [24, 'Black can look flat on camera'] };
+  const CAMERA = { navy: [35, 'Navy reads sharp on camera'], grey: [32, 'Heather grey is easy on camera'], oat: [31, 'Oatmeal looks warm on camera'], black: [28, 'Black can look flat on camera'] };
 
   const lookup = (table, a, b) => (table[a] && table[a][b]) || null;
 
@@ -61,38 +72,42 @@
   };
 
   FR.collar = function (qz, polo) {
-    if (qz.family !== 'other' && qz.family === polo.family) return [3, 'The collar disappears into the layer'];
+    const t = lookup(CP, polo.family, qz.family);
+    if (t) return t;
+    if (qz.family !== 'other' && qz.family === polo.family) return [5, 'The collar disappears into the layer'];
     const d = FR.deltaE(qz.color, polo.color);
-    if (d < 12) return [5, 'Collar gets lost against the layer'];
-    if (d < 25) return [10, 'Low contrast at the collar'];
-    if (d < 40) return [15, 'The collar shows against the layer'];
-    if (d < 55) return [18, 'The collar pops'];
-    return [20, 'Strong contrast at the collar'];
+    if (d < 12) return [6, 'Collar gets lost against the layer'];
+    if (d < 25) return [12, 'Low contrast at the collar'];
+    if (d < 40) return [18, 'The collar shows against the layer'];
+    if (d < 55) return [22, 'The collar pops'];
+    return [25, 'Strong contrast at the collar'];
   };
 
   const balance = (colors) => {
     const ls = colors.map(FR.lstar);
     const hi = Math.max.apply(null, ls), lo = Math.min.apply(null, ls), spread = hi - lo;
     if (hi < 40) return [3, 'All dark, heavy for summer'];
+    if (spread < 30 && lo > 55) return [7, 'All light and summery, nothing dark anchors it'];
     if (spread >= 60) return [15, 'Light and dark balance well'];
     if (spread >= 45) return [12, 'Good light and dark balance'];
     if (spread >= 30) return [8, 'A bit one-note'];
-    return [3, 'All one tone, nothing anchors it'];
+    return [5, 'All one tone, nothing anchors it'];
   };
 
   /* outfit: { polo, pants, qz, belt, shoes } holding item objects (qz may be null). */
   FR.rate = function (o) {
     const rows = [];
-    const pp = lookup(PP, o.pants.family, o.polo.family) || contrast(o.pants.color, o.polo.color, 30);
-    rows.push({ k: 'Pants and polo', pts: pp[0], max: 30, note: pp[1] });
+    const pp = lookup(PP, o.pants.family, o.polo.family) || contrast(o.pants.color, o.polo.color, 15);
     if (o.qz) {
-      const qp = lookup(QP, o.qz.family, o.pants.family) || contrast(o.qz.color, o.pants.color, 25);
-      rows.push({ k: 'Quarter-zip and pants', pts: qp[0], max: 25, note: qp[1] });
+      const qp = lookup(QP, o.qz.family, o.pants.family) || contrast(o.qz.color, o.pants.color, 35);
+      rows.push({ k: 'Quarter-zip and pants', pts: qp[0], max: 35, note: qp[1] });
       const c = FR.collar(o.qz, o.polo);
-      rows.push({ k: 'Collar', pts: c[0], max: 20, note: c[1] });
+      rows.push({ k: 'Collar', pts: c[0], max: 25, note: c[1] });
+      rows.push({ k: 'Polo and pants', pts: pp[0], max: 15, note: pp[1] + ', for when the layer comes off' });
     } else {
-      rows.push({ k: 'Layer', pts: 15, max: 25, note: 'No layer, so the polo carries it' });
-      rows.push({ k: 'Collar', pts: 12, max: 20, note: 'Open collar, nothing to frame it' });
+      rows.push({ k: 'Polo and pants', pts: Math.round(pp[0] * 35 / 15), max: 35, note: pp[1] });
+      rows.push({ k: 'Collar', pts: 15, max: 25, note: 'Open collar, nothing to frame it' });
+      rows.push({ k: 'Layer', pts: 8, max: 15, note: 'No layer today' });
     }
     const bal = balance([o.polo.color, o.pants.color].concat(o.qz ? [o.qz.color] : []));
     rows.push({ k: 'Balance', pts: bal[0], max: 15, note: bal[1] });
@@ -114,14 +129,12 @@
   /* WFH: only the polo and quarter-zip are on camera. */
   FR.rateTop = function (o) {
     if (!o.qz) return { score: 80, rows: [{ k: 'Polo only', pts: 80, max: 100, note: 'No layer, so nothing to frame the collar' }], top: true };
-    const same = o.qz.family !== 'other' && o.qz.family === o.polo.family;
-    const d = FR.deltaE(o.qz.color, o.polo.color);
-    const col = same ? 20 : Math.round(20 + 50 * Math.min(1, d / 60));
-    const colNote = same ? 'The collar disappears into the layer' : d >= 55 ? 'Strong contrast at the collar' : d >= 40 ? 'The collar pops' : d >= 25 ? 'The collar shows, but softly' : 'Collar gets lost against the layer';
-    const cam = CAMERA[o.qz.family] || [24, 'Reads fine on camera'];
+    const c = FR.collar(o.qz, o.polo);
+    const col = Math.round(c[0] * 65 / 25);
+    const cam = CAMERA[o.qz.family] || [30, 'Reads fine on camera'];
     const rows = [
-      { k: 'Collar', pts: col, max: 70, note: colNote },
-      { k: 'Layer on camera', pts: cam[0], max: 30, note: cam[1] }
+      { k: 'Collar', pts: col, max: 65, note: c[1] },
+      { k: 'Layer on camera', pts: cam[0], max: 35, note: cam[1] }
     ];
     return { score: Math.min(99, col + cam[0]), rows, top: true };
   };

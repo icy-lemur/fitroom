@@ -43,8 +43,8 @@ Add `?today=2027-06-01` to the URL to see the app as if it were that date, for e
 
 ## How scoring works
 
-Office days are scored out of 100 in five parts: pants and polo (30), quarter-zip and pants (25), how the polo collar shows against the quarter-zip (20), light and dark balance across the outfit (15), and details like the belt, white sneakers and tucking (10). WFH days score only the top: the collar against the layer (70) and how the layer reads on camera (30). Tap the score stamp to see the breakdown.
+You wear a quarter-zip over a tucked polo every day, so the layer and pants carry the look and the polo mostly shows as a collar. Office days are scored out of 100 in five parts: quarter-zip and pants (35), the polo collar inside the quarter-zip's V (25), polo and pants for when the layer comes off (15), light and dark balance (15), and details like the belt, white sneakers and tucking (10). WFH days score only the top: the collar against the layer (65) and how the layer reads on camera (35). Tap the score stamp to see the breakdown.
 
 Grades are straight letters: A is 90 and up, B is 80 to 89, C is 70 to 79, D is 60 to 69, F is below 60.
 
-The planner plans each week as a whole, office days first. Office days aim for 90+ and don't go below 85 unless nothing else works. It never wears a polo twice at the office before laundry to reach 90, but chinos and quarter-zips can take an extra wear for it, and outfits can repeat every two weeks. WFH days only need 75+, can repeat, and can re-wear pieces, since only the top is on camera. It keeps this week and the next two planned.
+The planner plans each week as a whole, office days first, and trades a little score for variety. Office days need 80+ unless nothing else works, and a polo is never worn twice at the office before laundry. Repeating an exact outfit costs more the sooner it comes back, and each earlier use makes an outfit a little less likely to be picked again, so the summer spreads across as many good outfits as it can. WFH days need 75+ and can repeat more freely, since only the top is on camera. It keeps this week and the next two planned.

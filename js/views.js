@@ -27,7 +27,7 @@
     if (!o || !o.polo) return '<span class="mini off ' + cls + '" aria-hidden="true"><span class="t"></span><span class="p"></span></span>';
     const wfh = FR.isWfh(s) || !o.pants;
     const top = o.qz ? o.qz.color : o.polo.color;
-    return `<span class="mini ${cls}" aria-hidden="true" style="--polo:${o.polo.color}"><span class="t zip ${o.qz ? '' : 'nolayer'}" style="background:${top}"></span><span class="b" style="background:${wfh ? 'transparent' : (o.belt ? o.belt.color : 'transparent')}"></span><span class="p ${wfh ? 'short' : ''}" style="background:${wfh ? FR.SHORTS : o.pants.color}"></span></span>`;
+    return `<span class="mini ${cls}" aria-hidden="true" style="--polo:${o.polo.color}"><span class="t zip ${o.qz ? '' : 'nolayer'}" style="background:${top}"></span><span class="b" style="background:${wfh ? 'transparent' : (o.belt ? o.belt.color : 'transparent')}"></span><span class="p ${wfh ? 'short' : ''}" ${wfh ? '' : `style="background:${o.pants.color}"`}></span></span>`;
   };
 
   FR.brief = function (s, ids) {
@@ -211,8 +211,8 @@
     const over = Object.keys(uses).map((id) => { const it = FR.item(id); const avail = current ? FR.left(it) : FR.capacity(it); return { it, extra: uses[id] - avail }; }).filter((x) => x.extra > 0);
     const low = days.filter((s) => !FR.state.log[s] && FR.scoreOf(s).score < FR.floorFor(s));
     const office = days.filter((s) => !FR.isWfh(s));
-    const great = office.filter((s) => FR.scoreOf(s).score >= FR.GREAT).length;
-    const greatTxt = office.length ? (great === office.length ? 'Every office day scores ' + FR.GREAT + '+.' : great + ' of ' + office.length + ' office days score ' + FR.GREAT + '+, the rest ' + FR.GOOD + '+.') : '';
+    const osc = office.map((s) => FR.scoreOf(s).score);
+    const greatTxt = office.length ? (office.length > 1 ? 'Office days score ' + Math.min(...osc) + ' to ' + Math.max(...osc) + '.' : 'The office day scores ' + osc[0] + '.') : '';
     const keyOf = (s) => FR.outfitKey(FR.outfitIds(s));
     const earlier = (k) => [w - 1, w - 2].filter((i) => i >= 0).find((i) => FR.weekDays(i).some((d) => !FR.isOff(d) && FR.outfitIds(d) && keyOf(d) === k));
     const lastWk = days.filter((s) => earlier(keyOf(s)) === w - 1).length;
@@ -263,11 +263,11 @@
     if (cur.qz) chips.push(['qz', 'Keep ' + lower(qzShort(FR.item(cur.qz)))]);
     return `<div class="sheet-in"><span class="grab"></span>
       <div class="sheet-head"><h2 id="sheetTitle">Swap ${FR.DOW_LONG[FR.dow(s)]}</h2><button class="link-btn" data-act="close">Cancel</button></div>
-      <p class="sub" style="margin-top:-6px">${FR.isWfh(s) ? 'Tops scoring ' + floor + ' or higher. Re-wears are fine at home.' : 'Outfits scoring ' + FR.GOOD + ' or higher, 90+ and clean clothes first.'}</p>
+      <p class="sub" style="margin-top:-6px">${FR.isWfh(s) ? 'Tops scoring ' + floor + ' or higher. Re-wears are fine at home.' : 'Outfits scoring ' + floor + ' or higher, fresh and clean ones first.'}</p>
       <div class="keeps" role="group" aria-label="Keep">${chips.map(([k, l]) => `<button aria-pressed="${!!(keep && keep[k])}" data-act="keep" data-k="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="cands" role="radiogroup" aria-label="Outfits">${shown.length ? shown.map(({ c, i }) => {
         const words = FR.brief(s, c.ids);
-        const note = c.notes[0] || 'Fresh combo';
+        const note = c.notes[0] || 'Worn a while ago';
         const divider = more && i === nGood ? `<p class="cands-div">Below ${floor}</p>` : '';
         return `${divider}<button class="cand" role="radio" aria-checked="${i === sel}" data-act="cand" data-i="${i}">${FR.mini(s, c.ids)}<span class="info"><b>${esc(cap1(words))}</b><i class="${/Extra|Same|Wore|Uses|Planned again/.test(note) ? 'warn' : ''}">${esc(note)}</i></span>${stampHtml(FR.scoreOf(s, c.ids), '', true)}</button>`;
       }).join('') : `<p class="note">${nGood ? '' : 'Nothing scores ' + floor + '+ with these keep filters. '}Turn off a filter or show the rest.</p>`}</div>
@@ -280,7 +280,7 @@
     const sc = FR.scoreOf(s);
     const verdict = sc.top
       ? (sc.score >= FR.WFH_FLOOR ? 'Fine for a WFH day.' : 'Below ' + FR.WFH_FLOOR + ', so the planner avoids it.')
-      : sc.score >= FR.GREAT ? 'Hits the 90+ office target.' : sc.score >= FR.GOOD ? 'Above the 85 floor, short of the 90 target.' : 'Below 85, so the planner only uses it when nothing better is clean.';
+      : sc.score >= FR.GOOD ? 'B or better, so the planner can use it.' : 'Below ' + FR.GOOD + ', so the planner only uses it when nothing better is clean.';
     return `<div class="sheet-in why"><span class="grab"></span>
       <div class="sheet-head"><h2 id="sheetTitle">${sc.top ? 'Top score' : 'Fit score'} ${sc.score}, grade ${FR.grade(sc.score)}</h2><button class="link-btn" data-act="close">Close</button></div>
       <p class="sub" style="margin-top:-6px">${sc.top ? 'On WFH days only the polo and quarter-zip count.' : 'Scored out of 100 in five parts.'} ${verdict}</p>
@@ -410,7 +410,7 @@
         if (s === sel) selTxt = label + (logged && logged.score ? '. Score ' + logged.score : '');
         if (off || !o || !o.polo) return `<button class="qcell ${off ? 'off' : ''}" aria-pressed="${s === sel}" data-act="rsel" data-v="${s}" aria-label="${esc(label)}"></button>`;
         const wfh = FR.isWfh(s);
-        return `<button class="qcell ${logged ? '' : 'planned'}" aria-pressed="${s === sel}" data-act="rsel" data-v="${s}" aria-label="${esc(label)}" style="--polo:${o.polo.color}"><span class="t zip ${o.qz ? '' : 'nolayer'}" style="background:${o.qz ? o.qz.color : o.polo.color}"></span><span class="p ${wfh ? 'short' : ''}" style="background:${wfh || !o.pants ? FR.SHORTS : o.pants.color}"></span></button>`;
+        return `<button class="qcell ${logged ? '' : 'planned'}" aria-pressed="${s === sel}" data-act="rsel" data-v="${s}" aria-label="${esc(label)}" style="--polo:${o.polo.color}"><span class="t zip ${o.qz ? '' : 'nolayer'}" style="background:${o.qz ? o.qz.color : o.polo.color}"></span><span class="p ${wfh || !o.pants ? 'short' : ''}" ${wfh || !o.pants ? '' : `style="background:${o.pants.color}"`}></span></button>`;
       }).join('');
       return `<div class="quilt-row"><span>W${w + 1}</span>${cells}</div>`;
     }).join('');

@@ -1,10 +1,12 @@
 /* Fit Room: weekly planner and swap suggestions.
    Each week is planned as a whole (a small beam search), office days first.
-   Office days: aim for 90+, never below 85 unless nothing else works. A polo is never
-   worn twice at the office before laundry just to reach 90; chinos and quarter-zips
-   can take an extra wear for it. Repeats from two weeks ago are fine.
-   WFH days: only the top is on camera, so they can repeat, re-wear pieces and score
-   lower (75+), and they get whatever is left after the office days. */
+   The planner trades a little score for variety:
+   - Office days need 80+ (a B) unless nothing else works. A polo is never worn twice at
+     the office before laundry; chinos and quarter-zips rarely take an extra wear.
+   - Repeating an exact outfit costs more the sooner it comes back (2, 4 and 6 weeks),
+     and every earlier use of an outfit makes it a little less likely to be picked again,
+     so the summer spreads across as many good outfits as it can.
+   - WFH days need 75+ and only the top counts, so they can repeat and re-wear more freely. */
 (function (FR) {
   'use strict';
 
@@ -40,17 +42,26 @@
     const inWeek = [], recent = [];
     const add = (d, ids) => {
       if (!ids || !ids.polo || d === s) return;
-      if (FR.weekIndex(d) === weekI) inWeek.push({ d, k: key(ids), polo: ids.polo });
-      else if (Math.abs(FR.diffDays(d, s)) <= 20) recent.push({ d, k: key(ids) });
+      const e = { d, k: key(ids), polo: ids.polo, pp: ids.polo + '|' + ids.pants, qp: ids.qz + '|' + ids.pants };
+      if (FR.weekIndex(d) === weekI) inWeek.push(e);
+      else if (Math.abs(FR.diffDays(d, s)) <= 41) recent.push(e);
     };
     Object.keys(FR.state.log).forEach((d) => add(d, FR.state.log[d]));
     Object.keys(FR.state.plan).forEach((d) => { if (!FR.state.log[d] && !FR.isOff(d)) add(d, FR.state.plan[d]); });
-    return { inWeek, recent };
+    /* Lookups so judging a candidate stays cheap. */
+    const nearest = {}, pairs = {};
+    recent.forEach((x) => { const g = Math.abs(FR.diffDays(x.d, s)); if (!nearest[x.k] || g < nearest[x.k].gap) nearest[x.k] = { d: x.d, gap: g }; });
+    const addPair = (pk, k) => { (pairs[pk] = pairs[pk] || new Set()).add(k); };
+    recent.filter((x) => Math.abs(FR.diffDays(x.d, s)) < 14).concat(inWeek).forEach((x) => { addPair('p' + x.pp, x.k); addPair('q' + x.qp, x.k); });
+    return { inWeek, recent, nearest, pairs };
   }
 
-  const wearCount = () => {
+  /* How often each exact outfit has been worn or planned so far this summer. */
+  const useCount = () => {
     const c = {};
-    Object.values(FR.state.log).forEach((e) => PIECES.forEach((k) => { if (e[k]) c[e[k]] = (c[e[k]] || 0) + 1; }));
+    const add = (ids) => { if (ids && ids.polo) { const k = key(ids); c[k] = (c[k] || 0) + 1; } };
+    Object.values(FR.state.log).forEach(add);
+    Object.keys(FR.state.plan).forEach((d) => { if (!FR.state.log[d] && !FR.isOff(d)) add(FR.state.plan[d]); });
     return c;
   };
 
@@ -79,32 +90,40 @@
     const score = memo && memo[mk] !== undefined ? memo[mk] : FR.scoreOf(s, ids).score;
     if (memo) memo[mk] = score;
     const good = score >= FR.floorFor(s);
-    let adj = wfh ? 0.5 * score : score;
+    const soft = FR.state.settings.avoidTwoWeeks ? 1 : 0.5;
+    let adj = wfh ? 0.6 * score : score;
     const notes = [];
     if (!good) adj -= wfh ? 40 : 100;
-    if (!wfh && score >= FR.GREAT) adj += 15;
     PIECES.forEach((k) => {
       const id = ids[k];
       if (!id || caps[id] === undefined || caps[id] > 0) return;
-      if (wfh) { adj -= 8; notes.push('Re-wears the ' + pieceName(id) + ', fine at home'); }
+      if (wfh) { adj -= 12; notes.push('Re-wears the ' + pieceName(id) + ', fine at home'); }
       else if (caps[id] <= -1) { adj -= 80; notes.push('Second extra wear on the ' + pieceName(id)); }
-      else { adj -= k === 'polo' ? 40 : 10; notes.push('Extra wear on the ' + pieceName(id) + ' before laundry'); }
+      else { adj -= k === 'polo' ? 40 : 15; notes.push('Extra wear on the ' + pieceName(id) + ' before laundry'); }
     });
     const k = key(ids);
     if (near.inWeek.some((x) => x.k === k) || picks.some((p) => p.k === k)) {
-      adj -= wfh ? 4 : FR.state.settings.noRepeatWeek ? 60 : 10;
+      adj -= wfh ? 15 : FR.state.settings.noRepeatWeek ? 60 : 20;
       notes.push(wfh ? 'Same top as earlier this week' : 'Same outfit as earlier this week');
     }
-    const rec = near.recent.filter((x) => x.k === k).sort((a, b) => Math.abs(FR.diffDays(a.d, s)) - Math.abs(FR.diffDays(b.d, s)))[0];
+    const rec = near.nearest[k];
     if (rec) {
-      const gap = Math.abs(FR.diffDays(rec.d, s));
-      if (gap < 14) { if (FR.state.settings.avoidTwoWeeks && !wfh) adj -= 6; notes.push(rec.d < s ? 'Wore this ' + gap + ' days ago' : 'Planned again ' + gap + ' days later'); }
-      else notes.push(rec.d < s ? 'Repeat from ' + gap + ' days ago' : 'Repeats ' + gap + ' days later');
+      const gap = rec.gap;
+      const pen = gap < 14 ? (wfh ? 8 : 20) : gap < 28 ? (wfh ? 4 : 10) : (wfh ? 1 : 4);
+      adj -= pen * soft;
+      const wk = Math.round(gap / 7);
+      notes.push(rec.d < s ? (gap < 14 ? 'Wore this ' + gap + ' days ago' : 'Repeat from ' + wk + ' weeks ago') : (gap < 14 ? 'Planned again ' + gap + ' days later' : 'Repeats ' + wk + ' weeks later'));
+    } else if (!counts[k]) notes.push('New this summer');
+    if (!wfh) {
+      const pp = ids.polo + '|' + ids.pants, qp = ids.qz + '|' + ids.pants;
+      const other = (set) => set && (set.size > 1 || !set.has(k));
+      if (other(near.pairs['p' + pp]) || picks.some((p) => p.k !== k && p.ids.polo === ids.polo && p.ids.pants === ids.pants)) adj -= 3;
+      if (other(near.pairs['q' + qp]) || picks.some((p) => p.k !== k && p.ids.qz === ids.qz && p.ids.pants === ids.pants)) adj -= 3;
     }
+    adj -= (wfh ? 1.5 : 3) * (counts[k] || 0);
     const adjDays = [FR.addDays(s, -1), FR.addDays(s, 1)];
     if (picks.some((a) => adjDays.includes(a.d) && a.polo === ids.polo) || near.inWeek.some((a) => adjDays.includes(a.d) && a.polo === ids.polo)) adj -= 3;
-    adj -= 0.3 * (counts[ids.polo] || 0) + 0.15 * (counts[ids.qz] || 0);
-    if (FR.state.meetings[s]) adj += 0.5 * (score - FR.floorFor(s));
+    if (FR.state.meetings[s]) adj += 0.5 * (score - FR.floorFor(s)) + 10 * (score >= 90);
     return { ids, score, good, adj, notes };
   }
 
@@ -119,7 +138,7 @@
     });
     if (!days.length) return;
     days.forEach((s) => { delete FR.state.plan[s]; });
-    const counts = wearCount();
+    const counts = useCount();
     const meet = (s) => (FR.state.meetings[s] ? 0 : FR.isWfh(s) ? 2 : 1);
     days.sort((a, b) => meet(a) - meet(b) || (a < b ? -1 : 1));
     const memo = {};
@@ -165,7 +184,7 @@
     const caps = capsFor(w, new Set([s]));
     const cur = FR.state.plan[s];
     const near = nearby(s, w);
-    const counts = wearCount();
+    const counts = useCount();
     const owners = {};
     FR.weekDays(w).forEach((d) => { const p = FR.state.plan[d]; if (d !== s && p && !FR.state.log[d] && !FR.isOff(d)) owners[p.polo] = d; });
     const list = options(s)
