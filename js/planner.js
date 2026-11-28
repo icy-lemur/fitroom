@@ -1,11 +1,10 @@
 /* Fit Room: weekly planner and swap suggestions.
-   Each week is planned as a whole (a small beam search), so the planner can find
-   a week where every day scores 85+. Preference order for a day:
-     1. a clean 85+ outfit you haven't worn in the last two weeks
-     2. a clean 85+ outfit you wore last week
-     3. an 85+ outfit that needs one extra wear on a piece before laundry,
-        ideally one from two or more weeks ago
-     4. anything below 85, only when nothing above works */
+   Each week is planned as a whole (a small beam search), office days first.
+   Office days: aim for 90+, never below 85 unless nothing else works. A polo is never
+   worn twice at the office before laundry just to reach 90; chinos and quarter-zips
+   can take an extra wear for it. Repeats from two weeks ago are fine.
+   WFH days: only the top is on camera, so they can repeat, re-wear pieces and score
+   lower (75+), and they get whatever is left after the office days. */
 (function (FR) {
   'use strict';
 
@@ -75,34 +74,37 @@
   /* Score one candidate for a day, with planning penalties and notes.
      picks: outfits already chosen for other days of this week in the same pass. */
   function judge(s, ids, caps, near, counts, picks, memo) {
-    const mk = (FR.isWfh(s) ? 'w' : 'o') + key(ids);
+    const wfh = FR.isWfh(s);
+    const mk = (wfh ? 'w' : 'o') + key(ids);
     const score = memo && memo[mk] !== undefined ? memo[mk] : FR.scoreOf(s, ids).score;
     if (memo) memo[mk] = score;
-    const good = score >= FR.GOOD;
-    let adj = score;
+    const good = score >= FR.floorFor(s);
+    let adj = wfh ? 0.5 * score : score;
     const notes = [];
-    if (!good) adj -= 100;
+    if (!good) adj -= wfh ? 40 : 100;
+    if (!wfh && score >= FR.GREAT) adj += 15;
     PIECES.forEach((k) => {
       const id = ids[k];
       if (!id || caps[id] === undefined || caps[id] > 0) return;
-      if (caps[id] <= -1) { adj -= 80; notes.push('Second extra wear on the ' + pieceName(id)); }
-      else { adj -= 30; notes.push('Extra wear on the ' + pieceName(id) + ' before laundry'); }
+      if (wfh) { adj -= 8; notes.push('Re-wears the ' + pieceName(id) + ', fine at home'); }
+      else if (caps[id] <= -1) { adj -= 80; notes.push('Second extra wear on the ' + pieceName(id)); }
+      else { adj -= k === 'polo' ? 40 : 10; notes.push('Extra wear on the ' + pieceName(id) + ' before laundry'); }
     });
     const k = key(ids);
     if (near.inWeek.some((x) => x.k === k) || picks.some((p) => p.k === k)) {
-      adj -= FR.state.settings.noRepeatWeek ? 60 : 10;
-      notes.push('Same outfit as earlier this week');
+      adj -= wfh ? 4 : FR.state.settings.noRepeatWeek ? 60 : 10;
+      notes.push(wfh ? 'Same top as earlier this week' : 'Same outfit as earlier this week');
     }
     const rec = near.recent.filter((x) => x.k === k).sort((a, b) => Math.abs(FR.diffDays(a.d, s)) - Math.abs(FR.diffDays(b.d, s)))[0];
     if (rec) {
       const gap = Math.abs(FR.diffDays(rec.d, s));
-      if (gap < 14) { if (FR.state.settings.avoidTwoWeeks) adj -= 6; notes.push(rec.d < s ? 'Wore this ' + gap + ' days ago' : 'Planned again ' + gap + ' days later'); }
+      if (gap < 14) { if (FR.state.settings.avoidTwoWeeks && !wfh) adj -= 6; notes.push(rec.d < s ? 'Wore this ' + gap + ' days ago' : 'Planned again ' + gap + ' days later'); }
       else notes.push(rec.d < s ? 'Repeat from ' + gap + ' days ago' : 'Repeats ' + gap + ' days later');
     }
     const adjDays = [FR.addDays(s, -1), FR.addDays(s, 1)];
     if (picks.some((a) => adjDays.includes(a.d) && a.polo === ids.polo) || near.inWeek.some((a) => adjDays.includes(a.d) && a.polo === ids.polo)) adj -= 3;
     adj -= 0.3 * (counts[ids.polo] || 0) + 0.15 * (counts[ids.qz] || 0);
-    if (FR.state.meetings[s]) adj += 0.5 * (score - FR.GOOD);
+    if (FR.state.meetings[s]) adj += 0.5 * (score - FR.floorFor(s));
     return { ids, score, good, adj, notes };
   }
 
@@ -174,7 +176,7 @@
         else if (owners[ids.polo] && caps[ids.polo] <= 0) {
           j.notes = j.notes.filter((n) => n.indexOf(pieceName(ids.polo)) < 0);
           j.notes.unshift('Uses ' + FR.DOW_LONG[FR.dow(owners[ids.polo])] + '’s polo, that day re-plans');
-          j.adj += 30;
+          j.adj += FR.isWfh(s) ? 3 : 40;
         }
         return j;
       });

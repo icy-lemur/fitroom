@@ -47,4 +47,4 @@ Office days are scored out of 100 in five parts: pants and polo (30), quarter-zi
 
 Grades are straight letters: A is 90 and up, B is 80 to 89, C is 70 to 79, D is 60 to 69, F is below 60.
 
-The planner only suggests outfits scoring 85 or higher. It plans each week as a whole and prefers, in order: a clean 85+ outfit you haven't worn in two weeks, a clean 85+ outfit from last week, then an 85+ outfit that needs one extra wear on a piece before laundry. It only goes below 85 when nothing else works, and says so. It keeps this week and the next two planned.
+The planner plans each week as a whole, office days first. Office days aim for 90+ and don't go below 85 unless nothing else works. It never wears a polo twice at the office before laundry to reach 90, but chinos and quarter-zips can take an extra wear for it, and outfits can repeat every two weeks. WFH days only need 75+, can repeat, and can re-wear pieces, since only the top is on camera. It keeps this week and the next two planned.

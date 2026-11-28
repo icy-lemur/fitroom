@@ -120,7 +120,7 @@
     const actions = logged
       ? `<div class="row-actions"><span class="btn grow" style="background:var(--good-bg);color:var(--good)">Logged</span><button class="btn" data-act="wore" data-day="${s}">Change</button><button class="btn" data-act="unlog" data-day="${s}">Undo</button></div>${logE.changed ? '<p class="status-line">You wore something other than the plan. The rest of the week re-planned around it.</p>' : ''}`
       : `<div class="row-actions">${canLog ? `<button class="btn primary grow" data-act="log" data-day="${s}">Wore it</button><button class="btn" data-act="wore" data-day="${s}">Wore something else</button>` : ''}<button class="btn ${canLog ? '' : 'grow'}" data-act="swap" data-day="${s}">Swap</button><a class="btn" href="${FR.gcalLink(s)}" target="_blank" rel="noopener">Calendar</a></div>${canLog ? '' : `<p class="status-line">You can log this on ${FR.DOW_LONG[FR.dow(s)]}, ${FR.long(s)}.</p>`}`;
-    const lowNote = !logged && sc.score < FR.GOOD ? `<p class="note warn">This scores below ${FR.GOOD}. Nothing clean does better this day, so check Swap for a re-wear.</p>` : '';
+    const lowNote = !logged && sc.score < FR.floorFor(s) ? `<p class="note warn">This scores below ${FR.floorFor(s)}. Nothing clean does better this day, so check Swap for a re-wear.</p>` : '';
 
     return `<div class="today-wrap"><section class="today" aria-label="${esc(FR.DOW_LONG[FR.dow(s)])}'s outfit">
       <div class="hero zip ${o.qz ? '' : 'nolayer'}" style="background:${top};color:${txt};--polo:${o.polo.color}">
@@ -209,20 +209,23 @@
     const uses = {};
     days.forEach((s) => { if (FR.state.log[s] || (current && s < t)) return; const p = FR.state.plan[s]; if (p) ['polo', 'pants', 'qz'].forEach((k) => { if (p[k]) uses[p[k]] = (uses[p[k]] || 0) + 1; }); });
     const over = Object.keys(uses).map((id) => { const it = FR.item(id); const avail = current ? FR.left(it) : FR.capacity(it); return { it, extra: uses[id] - avail }; }).filter((x) => x.extra > 0);
-    const low = days.filter((s) => !FR.state.log[s] && FR.scoreOf(s).score < FR.GOOD);
+    const low = days.filter((s) => !FR.state.log[s] && FR.scoreOf(s).score < FR.floorFor(s));
+    const office = days.filter((s) => !FR.isWfh(s));
+    const great = office.filter((s) => FR.scoreOf(s).score >= FR.GREAT).length;
+    const greatTxt = office.length ? (great === office.length ? 'Every office day scores ' + FR.GREAT + '+.' : great + ' of ' + office.length + ' office days score ' + FR.GREAT + '+, the rest ' + FR.GOOD + '+.') : '';
     const keyOf = (s) => FR.outfitKey(FR.outfitIds(s));
     const earlier = (k) => [w - 1, w - 2].filter((i) => i >= 0).find((i) => FR.weekDays(i).some((d) => !FR.isOff(d) && FR.outfitIds(d) && keyOf(d) === k));
     const lastWk = days.filter((s) => earlier(keyOf(s)) === w - 1).length;
     const twoWk = days.filter((s) => earlier(keyOf(s)) === w - 2).length;
     const msgs = [];
-    if (low.length) msgs.push(low.map((s) => FR.DOW_LONG[FR.dow(s)]).join(' and ') + (low.length > 1 ? ' score' : ' scores') + ' below ' + FR.GOOD + '. Nothing in your closet does better there.');
-    if (over.length) msgs.push('To keep every day at ' + FR.GOOD + '+, the ' + over.map((x) => lower(x.it.name)).join(' and the ') + (over.length > 1 ? ' each get' : ' gets') + ' an extra wear before laundry.');
+    if (low.length) msgs.push(low.map((s) => FR.DOW_LONG[FR.dow(s)]).join(' and ') + (low.length > 1 ? ' score' : ' scores') + ' below the floor. Nothing in your closet does better there.');
+    const overTxt = over.length ? ' The ' + over.map((x) => lower(x.it.name)).join(' and the ') + (over.length > 1 ? ' each get' : /s$/.test(over[0].it.name) ? ' get' : ' gets') + ' an extra wear before laundry.' : '';
     const reps = [];
     if (twoWk) reps.push(twoWk + (twoWk > 1 ? ' outfits repeat' : ' outfit repeats') + ' from two weeks ago');
     if (lastWk) reps.push(lastWk + (lastWk > 1 ? ' outfits repeat' : ' outfit repeats') + ' from last week');
     const repTxt = reps.length ? ' ' + cap1(reps.join(', and ')) + '.' : '';
-    if (msgs.length) return `<p class="note warn">${esc(msgs.join(' ') + repTxt)}</p>`;
-    return `<p class="note good">Every day scores ${FR.GOOD} or higher.${esc(repTxt)}</p>`;
+    if (msgs.length) return `<p class="note warn">${esc(msgs.join(' ') + overTxt + repTxt)}</p>`;
+    return `<p class="note good">${esc((greatTxt || 'WFH tops all set.') + overTxt + repTxt)}</p>`;
   }
 
   FR.V.daySheet = function (s) {
@@ -250,6 +253,7 @@
     const cur = FR.state.plan[s] || {};
     const all = FR.candidates(s, keep);
     const nGood = all.filter((c) => c.good).length;
+    const floor = FR.floorFor(s);
     const shown = all.slice(0, Math.min(nGood, 8)).map((c, i) => ({ c, i }));
     if (more) all.slice(nGood, nGood + 8).forEach((c, j) => shown.push({ c, i: nGood + j }));
     const sel = shown.some((x) => x.i === pick) ? pick : (shown[0] ? shown[0].i : 0);
@@ -259,22 +263,24 @@
     if (cur.qz) chips.push(['qz', 'Keep ' + lower(qzShort(FR.item(cur.qz)))]);
     return `<div class="sheet-in"><span class="grab"></span>
       <div class="sheet-head"><h2 id="sheetTitle">Swap ${FR.DOW_LONG[FR.dow(s)]}</h2><button class="link-btn" data-act="close">Cancel</button></div>
-      <p class="sub" style="margin-top:-6px">Outfits scoring ${FR.GOOD} or higher, clean clothes first.</p>
+      <p class="sub" style="margin-top:-6px">${FR.isWfh(s) ? 'Tops scoring ' + floor + ' or higher. Re-wears are fine at home.' : 'Outfits scoring ' + FR.GOOD + ' or higher, 90+ and clean clothes first.'}</p>
       <div class="keeps" role="group" aria-label="Keep">${chips.map(([k, l]) => `<button aria-pressed="${!!(keep && keep[k])}" data-act="keep" data-k="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="cands" role="radiogroup" aria-label="Outfits">${shown.length ? shown.map(({ c, i }) => {
         const words = FR.brief(s, c.ids);
         const note = c.notes[0] || 'Fresh combo';
-        const divider = more && i === nGood ? `<p class="cands-div">Below ${FR.GOOD}</p>` : '';
+        const divider = more && i === nGood ? `<p class="cands-div">Below ${floor}</p>` : '';
         return `${divider}<button class="cand" role="radio" aria-checked="${i === sel}" data-act="cand" data-i="${i}">${FR.mini(s, c.ids)}<span class="info"><b>${esc(cap1(words))}</b><i class="${/Extra|Same|Wore|Uses|Planned again/.test(note) ? 'warn' : ''}">${esc(note)}</i></span>${stampHtml(FR.scoreOf(s, c.ids), '', true)}</button>`;
-      }).join('') : `<p class="note">${nGood ? '' : 'Nothing scores ' + FR.GOOD + '+ with these keep filters. '}Turn off a filter or show the rest.</p>`}</div>
-      ${all.length > nGood ? `<button class="link-btn" style="align-self:flex-start" data-act="swapMore">${more ? 'Hide' : 'Show'} ${Math.min(8, all.length - nGood)} options below ${FR.GOOD}</button>` : ''}
+      }).join('') : `<p class="note">${nGood ? '' : 'Nothing scores ' + floor + '+ with these keep filters. '}Turn off a filter or show the rest.</p>`}</div>
+      ${all.length > nGood ? `<button class="link-btn" style="align-self:flex-start" data-act="swapMore">${more ? 'Hide' : 'Show'} ${Math.min(8, all.length - nGood)} options below ${floor}</button>` : ''}
       ${shown.length ? `<button class="btn primary" data-act="useCand" data-day="${s}" data-i="${sel}">Use this outfit</button>` : ''}
     </div>`;
   };
 
   FR.V.whySheet = function (s) {
     const sc = FR.scoreOf(s);
-    const verdict = sc.score >= FR.GOOD ? 'High enough to suggest.' : 'Below ' + FR.GOOD + ', so the planner only uses it when nothing better is clean.';
+    const verdict = sc.top
+      ? (sc.score >= FR.WFH_FLOOR ? 'Fine for a WFH day.' : 'Below ' + FR.WFH_FLOOR + ', so the planner avoids it.')
+      : sc.score >= FR.GREAT ? 'Hits the 90+ office target.' : sc.score >= FR.GOOD ? 'Above the 85 floor, short of the 90 target.' : 'Below 85, so the planner only uses it when nothing better is clean.';
     return `<div class="sheet-in why"><span class="grab"></span>
       <div class="sheet-head"><h2 id="sheetTitle">${sc.top ? 'Top score' : 'Fit score'} ${sc.score}, grade ${FR.grade(sc.score)}</h2><button class="link-btn" data-act="close">Close</button></div>
       <p class="sub" style="margin-top:-6px">${sc.top ? 'On WFH days only the polo and quarter-zip count.' : 'Scored out of 100 in five parts.'} ${verdict}</p>

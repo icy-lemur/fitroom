@@ -6,7 +6,10 @@
 (function (FR) {
   'use strict';
 
-  FR.GOOD = 85;
+  FR.GOOD = 85;    /* office floor: the planner doesn't suggest less */
+  FR.GREAT = 90;   /* office target */
+  FR.WFH_FLOOR = 75;
+  FR.floorFor = (s) => (FR.isWfh(s) ? FR.WFH_FLOOR : FR.GOOD);
 
   const PP = {
     black: { white: [27, 'High contrast, clean and classic'], navy: [13, 'Two darks, so it reads flat'], blue: [22, 'Soft contrast that works'], grey: [25, 'Cool grey on black looks sharp'], black: [10, 'All black is heavy for a summer office'] },
